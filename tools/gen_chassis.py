@@ -3,19 +3,32 @@
 # (Basic Car Tutorial: nodes/beams/triangles/refNodes; slots page: slotType "main"). All numbers are ESTIMATE.
 # Coordinates: +X left, +Y back, +Z up, forward = -Y. x=0 centre, y=0 mid-wheelbase.
 import itertools, sys
-import os, json
-from bmwi3_params import XS,YS,ZS,M_TARGET,FRONT_FRAC,WB,Y_F
+import os, json, math
+from bmwi3_params import XS,YS,ZS,M_TARGET,FRONT_FRAC,WB,Y_F,Y_R,LATTICE
+# Session 10 fix (F.1): rear subframe. 4-node rectangle wrapping the motor cube at Z=0.30 (cube bottom level).
+# Stiff triangulated ring + stiff anchors to lattice nodes with long Y levers (fore/aft of rear axle) for yaw resistance.
+# Mirrors eSBR's sbr_subframe_R + sbr_emotor_large_support structural pattern (which BMW i3 previously lacked).
+SUB_KG = 8.0  # per subframe node (4 nodes = 32 kg total; ESTIMATE; heavier for integrator stability with stiff beams)
+SUBFRAME = [
+    ('rsub_fl', ( 0.45, Y_R-0.185, 0.30)),
+    ('rsub_fr', (-0.45, Y_R-0.185, 0.30)),
+    ('rsub_rl', ( 0.45, Y_R+0.265, 0.30)),
+    ('rsub_rr', (-0.45, Y_R+0.265, 0.30)),
+]
+sub_mass = 4 * SUB_KG
+sub_y_mom = sum(SUB_KG * p[1] for _, p in SUBFRAME)
+sub_z_mom = sum(SUB_KG * p[2] for _, p in SUBFRAME)
 # Mass: lattice carries (target - suspension - wheels). Row weights are linear in y so that the whole vehicle hits the 48/52 CG.
 # mass_budget.json is written by gen_suspension.py (run it first). Without it a flat 22 kg/node default is used.
 BUD=os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])),'mass_budget.json')
 NW=22.0; ROWW=None
 if os.path.exists(BUD):
     b=json.load(open(BUD)); ex=b.get('extra',{}); exm=sum(v['mass'] for v in ex.values()); exy=sum(v['y_moment'] for v in ex.values()); exz=sum(v['z_moment'] for v in ex.values())
-    mch=M_TARGET-b['suspension_and_wheel_mass_kg']-exm
-    mom=M_TARGET*b['cg_target_y']-b['y_moment']-exy; sy2=sum(y*y for y in YS)
+    mch=M_TARGET-b['suspension_and_wheel_mass_kg']-exm-sub_mass
+    mom=M_TARGET*b['cg_target_y']-b['y_moment']-exy-sub_y_mom; sy2=sum(y*y for y in YS)
     NW=mch/54.0; slope=mom/(9*sy2)
     zm=sum(ZS)/3; sz2=sum((z-zm)**2 for z in ZS)*18
-    cz=(M_TARGET*b['cg_target_z']-b['z_moment']-exz-mch*zm)/sz2      # kg per m, negative = lower layer heavier
+    cz=(M_TARGET*b['cg_target_z']-b['z_moment']-exz-sub_z_mom-mch*zm)/sz2      # kg per m, negative = lower layer heavier
     ROWW={(j,k):NW+slope*YS[j]+cz*(ZS[k]-zm) for j in range(6) for k in range(3)}
     assert min(ROWW.values())>5, 'node weights unreasonable'
 
@@ -91,6 +104,10 @@ for n,(x,y,z) in P.items():
     j=YS.index(y); k=ZS.index(z); wt=round(ROWW[(j,k)],3) if ROWW else NW
     if wt!=curw: w(f'        {{"nodeWeight":{wt}}},'); curw=wt
     w(f'        ["{n}",{x:.3f},{y:.3f},{z:.3f}],')
+# Session 10 fix (F.1): rear subframe nodes (4 nodes, 8 kg each, 32 kg total)
+w('        {"group":"bmwi3_subframe_R"},')
+w(f'        {{"nodeWeight":{SUB_KG}}},')
+for n,p in SUBFRAME: w(f'        ["{n}",{p[0]:.3f},{p[1]:.3f},{p[2]:.3f}],')
 w('        {"group":""},')
 w('    ],')
 w('    "beams":[')
@@ -100,6 +117,26 @@ w('        {"beamPrecompression":1,"beamType":"|NORMAL","beamLongBound":1.0,"bea
 w('        {"beamSpring":1201000,"beamDamp":150},')
 w('        {"beamDeform":50000,"beamStrength":"FLT_MAX"},')
 for a,b in sorted(beams): w(f'        ["{a}","{b}"],')
+# Session 10 fix (F.1): rear subframe beams. Stiff (3 MN/m) triangulated rectangle + anchors to lattice (2 MN/m).
+# Front subframe nodes anchor FORWARD to c4X1 (long Y lever); rear nodes anchor REARWARD to c6X1 (long Y lever).
+# This gives the subframe (and the motor cube mounted to it) strong yaw resistance about the motor shaft.
+w('        {"beamSpring":3001000,"beamDamp":120},')
+w('        {"beamDeform":80000,"beamStrength":"FLT_MAX"},')
+# subframe rectangle (4 edges) + 2 diagonals = 6 beams (stiff 3 MN/m)
+sub_beams = [
+    ('rsub_fl','rsub_fr'),('rsub_fr','rsub_rr'),('rsub_rr','rsub_rl'),('rsub_rl','rsub_fl'),
+    ('rsub_fl','rsub_rr'),('rsub_fr','rsub_rl'),
+]
+for a,b in sub_beams: w(f'        ["{a}","{b}"],')
+# subframe-to-lattice anchors: 3 per subframe node (2 MN/m for integrator stability)
+w('        {"beamSpring":2001000,"beamDamp":100},')
+sub_anchors = [
+    ('rsub_fl','c5l1'),('rsub_fl','c5c1'),('rsub_fl','c4l1'),
+    ('rsub_fr','c5r1'),('rsub_fr','c5c1'),('rsub_fr','c4r1'),
+    ('rsub_rl','c5l1'),('rsub_rl','c5c1'),('rsub_rl','c6l1'),
+    ('rsub_rr','c5r1'),('rsub_rr','c5c1'),('rsub_rr','c6r1'),
+]
+for a,b in sub_anchors: w(f'        ["{a}","{b}"],')
 w('    ],')
 w('    "triangles":[')
 w('        ["id1:","id2:","id3:"],')

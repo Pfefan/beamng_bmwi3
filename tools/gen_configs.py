@@ -18,14 +18,15 @@ BASE = {
 }
 DRIVETRAIN_CHILD_SLOTS = ("bmwi3_differential_R", "bmwi3_finaldrive_R", "bmwi3_halfshafts_R")
 INERT = {"bmwi3_engine": "bmwi3_motor_R_inert", **{s: None for s in DRIVETRAIN_CHILD_SLOTS}}
-# Current test set. Bisect configs used in session 8 (nobrakes, nopowertrain, tire12, damper, allvariants) were removed after the
+# Current test set. Session 10: torquefix is now the DEFAULT (v10 layout: rtra transaxle + rear subframe + c6 chassis arms).
+# Bisect configs used in session 8 (nobrakes, nopowertrain, tire12, damper, allvariants) were removed after the
 # in-game result; their variant parts are still generated and can be re-exposed here (overrides use INERT, *_nobrakes, *_tire12, *_damper, *_all).
 CONFIGS = [
-    ("notorque", "No rear torque reaction (reference)", "Drivable reference (= session-8 config C): rear wheels without torqueCoupling/torqueArm keys.",
+    ("torquefix", "Torque reaction fixed (v10)", "Session 10 fix: rear torque reaction spans 3 structures (rtra transaxle + rdiff diff + c6 chassis lattice node). Rear subframe added; motor cube anchored to subframe. Halfshaft beams added. Brake caliper arm 0.165 m. This is the working-prototype default.", {}),
+    ("notorque", "No rear torque reaction (reference)", "Drivable reference (= session-8 config C): rear wheels without torqueCoupling/torqueArm keys. Use to isolate whether any remaining issue is from the torque reaction or elsewhere.",
      {"bmwi3_wheeldata_R": "bmwi3_wheeldata_R_notorque"}),
-    ("torquefix", "Torque reaction fixed", "Default parts: rear torque reaction rdiff/rem1/rem2, non-degenerate seen along the axle. Only difference to the reference.", {}),
 ]
-DEFAULT_CONFIG = "notorque"
+DEFAULT_CONFIG = "torquefix"
 PAINT = "Test Grey"
 info = {
     "Author": "BMW i3 BeamNG project", "Body Style": "Hatchback", "Brand": "BMW", "Country": "Germany",

@@ -8,7 +8,7 @@ import sys, json, math
 import numpy as np
 from bmwi3_params import *
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
-MOTOR_NODE_KG, RDIFF_KG = 7.0, 12.0          # ESTIMATE: motor+inverter+gear ~68 kg (real i3 value UNKNOWN)
+MOTOR_NODE_KG, RDIFF_KG, RTRA_KG = 7.0, 12.0, 8.0   # ESTIMATE: motor+inverter+gear ~68 kg + rtra transaxle 8 kg (real i3 value UNKNOWN)
 BATT_KG = 280.0                              # ESTIMATE: 42.2 kWh gross pack (real mass UNKNOWN)
 GEAR = 9.665                                 # project target reduction ratio
 MAXRPM = 11000                               # ~150.2 km/h at 0.3498 m radius and 9.665:1 (ESTIMATE)
@@ -20,6 +20,17 @@ for s, sx in (('l',1),('r',-1)):
     mot[f'rem1{s}']=(0.18*sx, yd-0.14, 0.30); mot[f'rem2{s}']=(0.18*sx, yd+0.16, 0.30)
     mot[f'rem3{s}']=(0.18*sx, yd-0.14, 0.50); mot[f'rem4{s}']=(0.18*sx, yd+0.16, 0.50)
 RDIFF=(0.0, yd, 0.40)
+# Session 10 fix (F.2): transaxle node 'rtra', forward of diff, below motor cube.
+# Pattern matches eSBR 'tra1' (0, yd-0.165, 0.19). Anchored to far-off-axis lattice nodes for yaw resistance.
+RTRA=(0.0, yd-0.185, 0.30)
+# Session 10 fix (F.1): rear subframe nodes (defined in gen_chassis.py, referenced here for cube anchors).
+# 4-node rectangle wrapping the motor cube at Z=0.30 (cube bottom level). Stiff triangulated ring.
+SUBFRAME = {
+    'rsub_fl': ( 0.45, yd-0.185, 0.30),
+    'rsub_fr': (-0.45, yd-0.185, 0.30),
+    'rsub_rl': ( 0.45, yd+0.265, 0.30),
+    'rsub_rr': (-0.45, yd+0.265, 0.30),
+}
 batt = {}
 for j, y in enumerate((-0.80, 0.0, 0.80)):
     for s, sx in (('l',1),('r',-1)): batt[f'bat{j+1}{s}']=(0.30*sx, y, 0.32)
@@ -40,7 +51,9 @@ w('    "powertrain":[["type","name","inputName","inputIndex"],["electricMotor","
 w('    "rearMotor":{')
 w('        "torque":[["rpm","torque"],'+",".join(f"[{a},{b}]" for a,b in torque)+'],')
 w(f'        "maxRPM":{MAXRPM},"maxRegenPower":50,"maxRegenTorque":120,"inertia":0.08,"friction":2,"dynamicFriction":0.0005,"electricalEfficiency":0.95,')
-w('        "torqueReactionNodes:":["rem1l","rem1r","rem4r"],"energyStorage":"mainBattery","uiName":"Rear Motor",')
+w('        "torqueReactionNodes:":["rtra","rem4l","rem4r"],"energyStorage":"mainBattery","uiName":"Rear Motor",')
+# Session 10 fix (F.4): motor torque reaction now uses [rtra, rem4l, rem4r] (matches eSBR pattern [tra1, rem4r, rem4l]).
+# Decouples motor reaction from wheel reaction (no shared node with the wheel's torqueArm/torqueArm2).
 w('    },')
 w('    "vehicleController":{"shiftLogicName":"electricMotor","motorNames":["rearMotor"],"topSpeedLimitReverse":15,"defaultRegen":0.3,"brakeRegenCoef":0.3},')
 NODE_HDR = '{"selfCollision":false},{"collision":false},{"nodeMaterial":"|NM_METAL"},{"frictionCoef":0.5},'
@@ -49,20 +62,45 @@ def motor_nodes_beams(with_rdiff=False):
     w(f'    "nodes":[["id","posX","posY","posZ"],{NODE_HDR}{{"group":"bmwi3_rear_motor"}},')
     w(f'        {{"nodeWeight":{MOTOR_NODE_KG}}},')
     for n,p in mot.items(): w(f'        ["{n}",{pos(p)}],')
-    if with_rdiff: w(f'        {{"group":"bmwi3_rear_diff"}},{{"nodeWeight":{RDIFF_KG}}},["rdiff",{pos(RDIFF)}],')
+    if with_rdiff:
+        w(f'        {{"group":"bmwi3_rear_diff"}},{{"nodeWeight":{RDIFF_KG}}},["rdiff",{pos(RDIFF)}],')
+    # Session 10 fix (F.2): transaxle node rtra (always emitted, in its own group)
+    w(f'        {{"group":"bmwi3_transaxle_R"}},{{"nodeWeight":{RTRA_KG}}},["rtra",{pos(RTRA)}],')
     w('        {"group":""},],')
     w(f'    "beams":[["id1:","id2:"],{BEAM_HDR}')
+    # stiff internal cube beams (2 MN/m) + rtra-rdiff link
     w('        {"beamSpring":2001000,"beamDamp":100,"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX"},')
     names=list(mot)
     for i in range(len(names)):
         for j in range(i+1,len(names)): w(f'        ["{names[i]}","{names[j]}"],')
     if with_rdiff:
         for n in mot: w(f'        ["rdiff","{n}"],')
+    w(f'        ["rtra","rdiff"],')   # transaxle-to-diff link (stiff, 2 MN/m)
+    # Session 10 fix (F.1): bottom 4 cube corners anchored to rear subframe (stiff 3 MN/m, reduced from 5 for integrator stability)
+    w('        {"beamSpring":3001000,"beamDamp":120,"beamDeform":80000,"beamStrength":"FLT_MAX"},')
+    sub_anchors = [
+        ('rem1l','rsub_fl'),('rem1l','rsub_rl'),
+        ('rem2l','rsub_fl'),('rem2l','rsub_rl'),
+        ('rem1r','rsub_fr'),('rem1r','rsub_rr'),
+        ('rem2r','rsub_fr'),('rem2r','rsub_rr'),
+    ]
+    for a,b in sub_anchors: w(f'        ["{a}","{b}"],')
+    # top 4 cube corners anchored to lattice (soft 1.5 MN/m, as before)
     w('        {"beamSpring":1501000,"beamDamp":100,"beamDeform":80000,"beamStrength":"FLT_MAX"},')
+    top_corners = ['rem3l','rem4l','rem3r','rem4r']
     anch=set()
-    for n,p in mot.items():
-        for k in near(p): anch.add((n,k))
+    for n in top_corners:
+        for k in near(mot[n]): anch.add((n,k))
     for a,b in sorted(anch): w(f'        ["{a}","{b}"],')
+    # Session 10 fix (F.2): rtra anchored to far-off-axis lattice nodes (mix of stiff limiters + soft mounts)
+    # Stiff |SUPPORT limiters to fore/aft center nodes (in-plane with motor shaft, resists translation)
+    w('        {"beamPrecompression":1,"beamType":"|SUPPORT","beamLongBound":1.0,"beamShortBound":1.0},')
+    w('        {"beamSpring":5001000,"beamDamp":120,"beamDeform":80000,"beamStrength":"FLT_MAX"},')
+    for k in ('c4c1','c6c1'): w(f'        ["rtra","{k}"],')
+    # Soft |NORMAL mounts to side lattice nodes (off-axis, give long lever arm about motor shaft = yaw resistance)
+    w('        {"beamPrecompression":1,"beamType":"|NORMAL","beamLongBound":1.0,"beamShortBound":1.0},')
+    w('        {"beamSpring":500100,"beamDamp":60,"beamDeform":80000,"beamStrength":"FLT_MAX"},')
+    for k in ('c4l1','c4r1','c6l1','c6r1'): w(f'        ["rtra","{k}"],')
     w('    ],')
 motor_nodes_beams()
 w('},')
@@ -83,6 +121,10 @@ w('    "differential_R":{"friction":1.9,"dynamicFriction":0.0012,"torqueLossCoef
 w(f'    "nodes":[["id","posX","posY","posZ"],{{"selfCollision":false}},{{"collision":false}},{{"nodeMaterial":"|NM_METAL"}},{{"frictionCoef":0.5}},{{"group":"bmwi3_rear_diff"}},{{"nodeWeight":{RDIFF_KG}}},["rdiff",{pos(RDIFF)}],{{"group":""}},],')
 w('    "beams":[["id1:","id2:"],{"beamPrecompression":1,"beamType":"|NORMAL","beamLongBound":1.0,"beamShortBound":1.0},{"beamSpring":2001000,"beamDamp":100,"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX"},')
 for n in mot: w(f'        ["rdiff","{n}"],')
+# Session 10 fix (F.8): halfshaft beams (rw1l/rw1r to rdiff) -- physical load path from wheel hub to diff,
+# matching SBR sbr_differential_R.jbeam lines 315-316. optional:true so configs without diff don't fail.
+w('        ["rw1l","rdiff",{"name":"halfshaft_RL","breakGroup":"wheel_RL","breakGroupType":1,"deformGroup":"wheelaxleRL","deformationTriggerRatio":0.001,"optional":true}],')
+w('        ["rw1r","rdiff",{"name":"halfshaft_RR","breakGroup":"wheel_RR","breakGroupType":1,"deformGroup":"wheelaxleRR","deformationTriggerRatio":0.001,"optional":true}],')
 w('    ],')
 w('},')
 w('"bmwi3_finaldrive_R": {')
@@ -91,7 +133,7 @@ w('    "slotType":"bmwi3_finaldrive_R",')
 w(f'    "differential_R":{{"gearRatio":{GEAR}}},')
 w('},')
 w('"bmwi3_halfshafts_R": {')
-w('    "information":{"authors":"bmwi3 project","name":"Rear Halfshafts (powertrain shafts only, no halfshaft beams yet)","value":0},')
+w('    "information":{"authors":"bmwi3 project","name":"Rear Halfshafts (powertrain shafts; physical halfshaft beams live in bmwi3_differential_R)","value":0},')
 w('    "slotType":"bmwi3_halfshafts_R",')
 w('    "powertrain":[["type","name","inputName","inputIndex"],')
 w('        ["shaft","wheelaxleRL","differential_R",1,{"uiName":"Rear Left Halfshaft","friction":1.29,"dynamicFriction":0.0017}],')
@@ -122,9 +164,9 @@ w('}')
 open(f"{OUT}/bmwi3_drivetrain.jbeam",'w').write("\n".join(L)+"\n")
 # ---- mass budget
 bud=json.load(open(f"{OUT}/mass_budget.json"))
-mm=8*MOTOR_NODE_KG+RDIFF_KG
-ym=sum(MOTOR_NODE_KG*p[1] for p in mot.values())+RDIFF_KG*RDIFF[1]
-zm=sum(MOTOR_NODE_KG*p[2] for p in mot.values())+RDIFF_KG*RDIFF[2]
+mm=8*MOTOR_NODE_KG+RDIFF_KG+RTRA_KG
+ym=sum(MOTOR_NODE_KG*p[1] for p in mot.values())+RDIFF_KG*RDIFF[1]+RTRA_KG*RTRA[1]
+zm=sum(MOTOR_NODE_KG*p[2] for p in mot.values())+RDIFF_KG*RDIFF[2]+RTRA_KG*RTRA[2]
 bm=BATT_KG; bym=sum(BATT_N_KG*p[1] for p in batt.values()); bzm=sum(BATT_N_KG*p[2] for p in batt.values())
 bud['extra']={'motor_diff':dict(mass=mm,y_moment=ym,z_moment=zm),'battery':dict(mass=bm,y_moment=bym,z_moment=bzm)}
 json.dump(bud,open(f"{OUT}/mass_budget.json",'w'),indent=1)

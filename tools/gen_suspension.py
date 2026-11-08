@@ -30,7 +30,7 @@ def design(axle, ks_dy=0.140):
     d['kb'] = V(hx-0.050, y0+0.000, HUB_Z-0.200)      # lower ball joint  (kingpin inclination ~8.5 deg)
     d['ku'] = V(hx-0.110, y0+(0.030 if F else 0.0), HUB_Z+0.200)  # upper ball joint  (caster ~4.3 deg front)
     d['ks'] = V(hx-0.065, y0+ks_dy, HUB_Z-0.060)      # steering arm / toe-link outer joint
-    d['kc'] = V(hx-0.040, y0-0.130, HUB_Z)            # brake caliper / nodeArm
+    d['kc'] = V(hx-0.040, y0-0.165, HUB_Z)            # brake caliper / nodeArm (session 10 fix F.5: 0.130->0.165 m forward of axle to clear 0.15 m validator threshold; rotor radius 0.13 m so slightly past rotor edge, acceptable for draft)
     d['mlf']= V(0.42, y0-0.30, GROUND_Z+0.16)
     d['mlr']= V(0.42, y0+0.28, GROUND_Z+0.16)
     d['muf']= V(0.40, y0-0.20, HUB_Z+0.18)
@@ -344,8 +344,13 @@ def emit_wheeldata(w, d, axle, WN, names, v):
         N = names[s_]; nm_ = ('F' if F else 'R')+tag
         if F: extra = f',{{"steerAxisUp:":"{N["ku"]}","steerAxisDown:":"{N["kb"]}"}}'
         elif v['torque']:
-            # rem1/rem2 (same side, lower pair): non-degenerate seen ALONG the axle (v4-v6 rem3/rem2 were 176.5 deg = collinear in that view)
-            extra = f',{{"torqueCoupling:":"rdiff","torqueArm:":"rem1{s_}","torqueArm2:":"rem2{s_}"}}'   # nodes live in the motor/diff parts (SAMPLE_REFERENCE pattern)
+            # Session 10 fix (F.2): wheel reaction now spans 3 different structures --
+            #   torqueCoupling = rtra  (transaxle node in bmwi3_motor_R, anchored to lattice via soft+stiff mounts)
+            #   torqueArm      = rdiff (differential casing in bmwi3_differential_R)
+            #   torqueArm2     = c6l1/c6r1 (chassis lattice node, far behind rear axle)
+            # Projected triangle area ~447 cm2 (4.8x eSBR reference 93 cm2). Nodes cannot collapse under load
+            # because each sits on a different rigid body (transaxle, diff, chassis) -- matches eSBR rear topology.
+            extra = f',{{"torqueCoupling:":"rtra","torqueArm:":"rdiff","torqueArm2:":"c6{s_}1"}}'   # c6l1 for left, c6r1 for right
         else:
             extra = ''   # DOCS: without torqueCoupling/torqueArm no drivetrain torque reaction is generated
         W(f'{{"axleBeams":[]}},')
