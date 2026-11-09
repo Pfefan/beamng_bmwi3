@@ -11,9 +11,14 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 MOTOR_NODE_KG, RDIFF_KG, RTRA_KG = 7.0, 12.0, 8.0   # ESTIMATE: motor+inverter+gear ~68 kg + rtra transaxle 8 kg (real i3 value UNKNOWN)
 BATT_KG = 280.0                              # ESTIMATE: 42.2 kWh gross pack (real mass UNKNOWN)
 GEAR = 9.665                                 # project target reduction ratio
-MAXRPM = 11000                               # ~150.2 km/h at 0.3498 m radius and 9.665:1 (ESTIMATE)
-torque = [[0,250],[1000,250],[2000,250],[3000,250],[4000,250],[4775,250],[5000,239],[6000,199],[7000,171],[8000,149],
-          [9000,133],[10000,119],[11000,109],[12000,100]]    # ESTIMATE: 250 Nm flat to 4775 rpm, then 125 kW constant power
+MAXRPM = 11000                               # Soft speed limiter at ~150 km/h (dossier S26: top speed 150 km/h limited).
+                                            # Real motor hard limit ~11400 rpm (dossier, Low); BeamNG has no separate hard limiter,
+                                            # so maxRPM=11000 matches the electronic speed limiter the driver feels.
+torque = [[0,250],[1000,250],[2000,250],[3000,250],[4000,250],[4500,250],[4775,250],
+          [5000,239],[6000,199],[7000,170],[8000,149],[9000,133],[10000,119],[11000,109]]
+    # Session 12 (Phase A tuning): per BMW Media Information 11/2018 (dossier S26, High confidence).
+    # 250 Nm flat plateau 0-4775 rpm (i3 base); constant 125 kW from 4775-11000 rpm (torque tapers as 1/rpm).
+    # 11400 rpm values per dossier trace (Low confidence) trimmed to maxRPM=11000 for top-speed limiter.
 yd = (Y_R)                                    # rear axle line
 mot = {}
 for s, sx in (('l',1),('r',-1)):

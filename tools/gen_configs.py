@@ -15,6 +15,9 @@ BASE = {
     "bmwi3_finaldrive_R": "bmwi3_finaldrive_R",
     "bmwi3_halfshafts_R": "bmwi3_halfshafts_R",
     "bmwi3_battery": "bmwi3_battery_120",
+    "bmwi3_interior": "bmwi3_interior",
+    # Session 12 (Phase A): the interior's slots list "bmwi3_steer" so the steering wheel part is picked up automatically.
+    # Swaybars slot into bmwi3_suspension_{F,R} and are picked up automatically too.
 }
 DRIVETRAIN_CHILD_SLOTS = ("bmwi3_differential_R", "bmwi3_finaldrive_R", "bmwi3_halfshafts_R")
 INERT = {"bmwi3_engine": "bmwi3_motor_R_inert", **{s: None for s in DRIVETRAIN_CHILD_SLOTS}}

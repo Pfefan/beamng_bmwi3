@@ -184,7 +184,8 @@ def write_axle(d, axle):
         ain = d['ax_in'] if sg==1 else mirror(d['ax_in']); aout = d['ax_out'] if sg==1 else mirror(d['ax_out'])
         # axle node naming (DOCS naming scheme): left inner fw1l / outer fw1ll ; right inner fw1r / outer fw1rr
         n_in = f"{p}w1{s_}"; n_out = f"{p}w1{s_}{s_}"
-        names[s_] = dict(n_in=n_in, n_out=n_out, kb=nm('kb'), ku=nm('ku'), ks=nm('ks'), kc=nm('kc'), rk=nm('rk'))
+        names[s_] = dict(n_in=n_in, n_out=n_out, kb=nm('kb'), ku=nm('ku'), ks=nm('ks'), kc=nm('kc'), rk=nm('rk'),
+                sb=nm('sb'), st=nm('st'), mlf=nm('mlf'), mlr=nm('mlr'), muf=nm('muf'), mur=nm('mur'))
         nodes += [(n_in, ain, NW['ax'], 'hub'), (n_out, aout, NW['ax'], 'hub'),
                   (nm('kb'), pos['kb'], NW['kb'], 'hub'), (nm('ku'), pos['ku'], NW['ku'], 'hub'),
                   (nm('ks'), pos['ks'], NW['ks'], 'hub'), (nm('kc'), pos['kc'], NW['kc'], 'hub'),
@@ -218,6 +219,8 @@ def write_axle(d, axle):
     for suffix, v in WHEELDATA_VARIANTS:
         if F and not v['front']: continue
         emit_wheeldata(w, d, axle, WN + suffix, names, v)
+    # Session 12 (Phase A #4): swaybar part (front + rear), per eSBR pattern in sbr_suspension_F/R.jbeam
+    emit_swaybar(w, d, axle, names)
     w('}')
     open(f"{OUT}/bmwi3_suspension_{axle}.jbeam", 'w').write("\n".join(L)+"\n")
     return dict(mass=mass, moment=moment, zmoment=zmoment, nodes=len(nodes), beams=len({tuple(sorted((a,b))) for a,b,k_ in beams}))
@@ -243,6 +246,7 @@ def emit_suspension(w, d, axle, PN, WN, nodes, beams, names, damper):
     w('    "slots":[')
     w('        ["type","default","description"],')
     w(f'        ["{WN}","{WN}","{"Front" if F else "Rear"} Wheels (hubs, tires, brakes)",{{"coreSlot":true}}],')
+    w(f'        ["bmwi3_swaybar_{axle}","bmwi3_swaybar_{axle}","{"Front" if F else "Rear"} Sway Bar"],')
     w('    ],')
     w('    "nodes":[')
     w('        ["id","posX","posY","posZ"],')
@@ -290,6 +294,23 @@ def emit_suspension(w, d, axle, PN, WN, nodes, beams, names, damper):
                 f'"beamDampReboundFast":{int(round(c*DAMP_REBOUND_FAST))},"beamDampVelocitySplit":{DAMP_VSPLIT},"dampCutoffHz":{DAMP_CUTOFF_HZ}}}')
         for s_ in ('l','r'):
             w(f'        ["{p}sb{s_}","{p}st{s_}",{opts}],')
+    # Session 12 (Phase A #3): Bump stops. 4-layer BOUNDED pattern per eSBR (sbr_suspension_F.jbeam lines 403-412).
+    # Soft bump stop engages first (progressive), hard bump stop is the metal-on-metal failsafe.
+    # Both BOUNDED on the same sb-st node pair as the spring/damper (BeamNG allows duplicates for BOUNDED).
+    # Tuned for ~80 mm bump travel (drop_test showed 150 mm drop bottoms out without stops).
+    w('        // soft bump stop (progressive engagement)')
+    w('        {"beamPrecompression":1,"beamType":"|BOUNDED","beamLongBound":1.0,"beamShortBound":1.0},')
+    w('        {"beamSpring":0,"beamDamp":0,"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX"},')
+    w('        {"beamLimitSpring":40000,"beamLimitDamp":2000},')
+    soft_bump = '{"longBoundRange":0.08,"shortBoundRange":0.035,"boundZone":0.05,"beamLimitDampRebound":0,"dampCutoffHz":500}'
+    for s_ in ('l','r'):
+        w(f'        ["{p}sb{s_}","{p}st{s_}",{soft_bump}],')
+    w('        // hard bump stop (metal-on-metal failsafe)')
+    w('        {"beamSpring":0,"beamDamp":0,"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX"},')
+    w('        {"beamLimitSpring":200000,"beamLimitDamp":10000},')
+    hard_bump = '{"longBoundRange":0.08,"shortBoundRange":0.05,"boundZone":0.025,"beamLimitDampRebound":0,"dampCutoffHz":500}'
+    for s_ in ('l','r'):
+        w(f'        ["{p}sb{s_}","{p}st{s_}",{hard_bump}],')
     w('        '+base)
     w('    ],')
     if F:
@@ -334,9 +355,17 @@ def emit_wheeldata(w, d, axle, WN, names, v):
     W('{"frictionCoef":1.0,"slidingFrictionCoef":1.0,"treadCoef":0.7,"noLoadCoef":1.28,"loadSensitivitySlope":0.00019,"fullLoadCoef":0.4,"softnessCoef":0.7},')
     W('{"wheelSideBeamDeform":11000,"wheelSideBeamStrength":15000,"wheelTreadBeamDeform":10000,"wheelTreadBeamStrength":13000,"wheelPeripheryBeamDeform":40000,"wheelPeripheryBeamStrength":40000},')
     bt = 1500 if F else 800
+    # Session 12 (Phase A tuning): brake disc sizes per dossier S21 (Brembo catalogue, Medium-High confidence).
+    # Front: 280x20 mm vented, single-piston 54 mm caliper -> realistic max brake torque ~1500 Nm at full pedal.
+    # Rear: 280x10 mm solid (was 260 mm in v10; dossier says 280 mm), single-piston 34 mm caliper -> ~800 Nm.
+    # Brake torque values stay as v10 (they are max-at-pedal, not constant; realistic per Brembo calc).
+    bt = 1500 if F else 800
+    bt_type = '"vented-disc"' if F else '"disc"'
+    bt_vent = 1.0 if F else 0.5
     if v['brakes']:
         W(f'{{"brakeTorque":{bt},"brakeInputSplit":1,"brakeSplitCoef":1,"parkingTorque":{0 if F else 700},"brakeSpring":125}},')
-        W(f'{{"enableBrakeThermals":true,"brakeDiameter":{0.28 if F else 0.26},"brakeMass":{4.0 if F else 3.0},"brakeType":"vented-disc" ,"rotorMaterial":"steel","brakeVentingCoef":1.0,"squealCoefNatural":0,"squealCoefLowSpeed":0}},'.replace('"vented-disc" ','"vented-disc"' if F else '"disc"'))
+        # brakeType: front "vented-disc", rear "disc" (solid). Both 280 mm diameter.
+        W(f'{{"enableBrakeThermals":true,"brakeDiameter":0.28,"brakeMass":{4.0 if F else 3.0},"brakeType":{bt_type},"rotorMaterial":"steel","brakeVentingCoef":{bt_vent},"squealCoefNatural":0,"squealCoefLowSpeed":0}},')
     else:
         W('{"brakeTorque":0,"brakeInputSplit":1,"brakeSplitCoef":1,"parkingTorque":0,"brakeSpring":125,"enableBrakeThermals":false},')
     W('{"selfCollision":false,"collision":true},')
@@ -366,6 +395,70 @@ def emit_wheeldata(w, d, axle, WN, names, v):
         w('    ],')
     w('},')
 
+# Session 12 (Phase A #4): Swaybar (anti-roll bar) generator.
+# Pattern from eSBR (sbr_suspension_F.jbeam lines 637-692, sbr_suspension_R.jbeam lines 773-826).
+# Each swaybar part has:
+#   - 2 end nodes (arbf{l/r} / arbr{l/r}) at the bar's Y, X=+/-0.45, Z=0.25 (just above chassis floor)
+#   - 1 torsionbars entry: twists about a chassis-side lateral axis (c4l1-c4r1 front, c5l1-c5r1 rear)
+#   - 4 rigid beams: bar end to torsion-axis node (same side) + cross-brace (so bar can only twist, not translate)
+#   - 2 drop-link beams: bar end to shock bottom (sb) on the same side (transmits motion from lower arm)
+# Real i3 bar diameters (dossier S26 / Report A, Low confidence): front 25 mm, rear 19 mm.
+# SBR torsionbar stiffness lookup table (from sbr_suspension_F.jbeam lines 664-673, rear 800-807):
+#   Front: 23mm=1933, 24mm=2292, 25mm=2699, 26mm=3157, 27mm=3762, 28mm=4246
+#   Rear:  17mm=1822, 18mm=2290, 19mm=2843, 20mm=3491, 21mm=4243, 22mm=5110, 23mm=6105, 24mm=7238
+# For BMW i3 base: front 25 mm -> 2699 Nm/rad, rear 19 mm -> 2843 Nm/rad.
+SWAYBAR_SPRING_F = 2699   # 25 mm front bar (dossier Report A, Low confidence)
+SWAYBAR_SPRING_R = 2843   # 19 mm rear bar (dossier Report A, Low confidence)
+SWAYBAR_NODE_KG = 2.5     # per bar end node, ESTIMATE (SBR uses 1.8 front / 1.5 rear); bumped from 1.5 for integrator stability with 2.5 MN/m rigid beams
+
+def emit_swaybar(w, d, axle, names):
+    F = d['F']; p = 'f' if F else 'r'
+    y0 = d['y0']
+    # Bar Y position: use the chassis lattice row nearest the axle for the torsion axis.
+    # Front axle Y_F = -1.285, nearest lattice row Y = -1.10 (c4*1). Rear axle Y_R = +1.285, nearest row Y = +1.10 (c5*1).
+    axis_y = -1.10 if F else 1.10
+    axis_l = f'c4l1' if F else 'c5l1'
+    axis_r = f'c4r1' if F else 'c5r1'
+    # Bar end nodes: at X = +/-0.45 (just inboard of lower arm at X=0.42), Y = axis_y, Z = 0.25 (chassis floor level)
+    bar_end_l = ( 0.45, y0, 0.25)
+    bar_end_r = (-0.45, y0, 0.25)
+    # Drop link target: shock bottom (sb) on the same side
+    sb_l = names['l']['sb']   # e.g., 'fsbl' or 'rsbl'
+    sb_r = names['r']['sb']
+    spring = SWAYBAR_SPRING_F if F else SWAYBAR_SPRING_R
+    w(f'"bmwi3_swaybar_{axle}": {{')
+    w(f'    "information":{{"authors":"bmwi3 project","name":"BMW i3 {"front" if F else "rear"} sway bar (dossier 25mm F / 19mm R, Low confidence)","value":300}},')
+    w(f'    "slotType":"bmwi3_swaybar_{axle}",')
+    w('    // Session 12 (Phase A #4): pattern from eSBR sbr_suspension_F/R.jbeam swaybar parts. Torsionbar + drop links + rigid mounts.')
+    w('    "nodes":[')
+    w('        ["id","posX","posY","posZ"],')
+    w('        {"selfCollision":false},{"collision":false},{"nodeMaterial":"|NM_METAL"},{"frictionCoef":0.5},')
+    w(f'        {{"group":"bmwi3_swaybar_{axle}"}},{{"nodeWeight":{SWAYBAR_NODE_KG}}},')
+    w(f'        ["arb{p}l",{fmt(bar_end_l[0])},{fmt(bar_end_l[1])},{fmt(bar_end_l[2])}],')
+    w(f'        ["arb{p}r",{fmt(bar_end_r[0])},{fmt(bar_end_r[1])},{fmt(bar_end_r[2])}],')
+    w('        {"group":""},')
+    w('    ],')
+    w('    "torsionbars":[')
+    w('        ["id1:","id2:","id3:","id4:"],')
+    w(f'        {{"spring":{spring},"damp":10,"deform":10000,"strength":9999999}},')
+    w(f'        ["arb{p}r","{axis_r}","{axis_l}","arb{p}l",{{"vkTag":"arb_{axle}"}}],')
+    w('    ],')
+    w('    "beams":[')
+    w('        ["id1:","id2:"],')
+    w('        {"beamPrecompression":1,"beamType":"|NORMAL","beamLongBound":1.0,"beamShortBound":1.0},')
+    w('        {"beamSpring":2501000,"beamDamp":100,"beamDeform":15000,"beamStrength":312000},')
+    w(f'        // drop links: bar end to shock bottom ({"front lower arm" if F else "rear lower arm"})')
+    w(f'        ["arb{p}l","{sb_l}",{{"name":"arb_link_{axle}L","vkTag":"arb_link_{axle}L"}}],')
+    w(f'        ["arb{p}r","{sb_r}",{{"name":"arb_link_{axle}R","vkTag":"arb_link_{axle}R"}}],')
+    w('        // rigid beams: lock bar end to chassis mount (same side) + cross-brace so the bar can only twist, not translate')
+    w(f'        ["arb{p}l","{axis_l}"],')
+    w(f'        ["arb{p}r","{axis_r}"],')
+    w(f'        ["arb{p}l","{axis_r}"],')
+    w(f'        ["arb{p}r","{axis_l}"],')
+    w('        {"beamPrecompression":1,"beamType":"|NORMAL","beamLongBound":1.0,"beamShortBound":1.0},')
+    w('    ],')
+    w('},')
+
 if __name__ == '__main__':
     budget = dict(wheel_kg_each=WHEEL_HUB_KG+WHEEL_TIRE_KG, axles={})
     rep = []
@@ -373,6 +466,13 @@ if __name__ == '__main__':
     for ax in 'FR':
         d = build_axle(ax); r = write_axle(d, ax)
         tot_m += r['mass']; tot_mom += r['moment']; tot_z += r['zmoment']
+        # Session 12 (Phase A #4): swaybar mass is added per-axle (2 nodes * SWAYBAR_NODE_KG each)
+        sb_mass = 2 * SWAYBAR_NODE_KG
+        tot_m += sb_mass
+        # Swaybar Y position: c4*1 row for front (Y=-1.10), c5*1 row for rear (Y=1.10). Average for moment.
+        sb_y = -1.10 if ax == 'F' else 1.10
+        tot_mom += sb_mass * sb_y
+        tot_z += sb_mass * 0.25  # all swaybar nodes at Z=0.25
         budget['axles'][ax] = r
         rep.append((ax, d, r))
     budget.update(suspension_and_wheel_mass_kg=tot_m, y_moment=tot_mom, z_moment=tot_z, cg_target_z=CG_Z_TARGET, target_kg=M_TARGET, front_frac=FRONT_FRAC,

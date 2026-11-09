@@ -96,8 +96,32 @@ for pn in chain:
             nn = (u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0])
             m = [(a[0]+b[0]+c[0])/3, (a[1]+b[1]+c[1])/3, (a[2]+b[2]+c[2])/3-cz]
             if sum(nn[i]*m[i] for i in range(3)) <= 0: bt += 1
-        if bt: bad(f'{bt} triangles face inward')
+            if bt: bad(f'{bt} triangles face inward')
+# ---- torsionbars (Session 12: swaybars / steering column rigidity)
+# Pattern: ["id1:","id2:","id3:","id4:"], {opts}, ["end1","axis1","axis2","end2", {vkTag}]
+# id1/id4 are the bar end nodes; id2/id3 define the twist axis (chassis-side nodes). All 4 must exist.
+for pn in chain:
+    p = parts[pn]
+    for r in p.get('torsionbars', [])[1:]:
+        if isinstance(r, dict): continue
+        if not isinstance(r, list) or len(r) < 4: bad(f'{pn}.torsionbars: malformed row {r}'); continue
+        nodes_in_row = [n for n in r[0:4] if isinstance(n, str)]
+        if len(nodes_in_row) != 4: bad(f'{pn}.torsionbars: expected 4 node refs, got {nodes_in_row}'); continue
+        for n in nodes_in_row:
+            if n not in N: bad(f'{pn}.torsionbars: node {n} missing')
+# ---- props (Session 12: steering wheel, etc.)
+# Pattern: ["func","mesh","idRef:","idX:","idY:","baseRotation","rotation","translation","min","max","offset","multiplier"]
+# Only check that the referenced nodes exist; props themselves don't have physics.
+for pn in chain:
+    p = parts[pn]
+    for r in p.get('props', [])[1:]:
+        if isinstance(r, dict): continue
+        if not isinstance(r, list) or len(r) < 5: continue
+        # row[2], row[3], row[4] are idRef, idX, idY (node names)
+        for n in r[2:5]:
+            if isinstance(n, str) and n not in N: bad(f'{pn}.props: node {n} missing')
 # ---- pressure wheels
+
 W = {}; wheel_mass = 0
 for pn in chain:
     st = {}

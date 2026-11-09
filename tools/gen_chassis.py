@@ -89,6 +89,7 @@ w('        ["bmwi3_suspension_F","bmwi3_suspension_F","Front Suspension"],')
 w('        ["bmwi3_suspension_R","bmwi3_suspension_R","Rear Suspension"],')
 w('        ["bmwi3_engine","bmwi3_motor_R","Rear Electric Motor",{"coreSlot":true}],')
 w('        ["bmwi3_battery","bmwi3_battery_120","Battery Pack",{"coreSlot":true}],')
+w('        ["bmwi3_interior","bmwi3_interior","Interior (dashboard, steering column)",{"coreSlot":true}],')
 w('    ],')
 w('    "controller":[["fileName"],["vehicleController",{}]],')   # SAMPLE_REFERENCE (eSBR main part); game log showed "No controllers found, adding a dummy controller" without it
 w('    "refNodes":[')
