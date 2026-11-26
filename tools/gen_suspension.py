@@ -3,17 +3,18 @@
 Each file holds two parts: the suspension (nodes/beams/hydros) and its wheeldata (pressureWheels incl. brakes).
 GEOMETRY IS AN ENGINEERING APPROXIMATION (double-wishbone-style, tie-rod/toe-link). It is NOT claimed to be the real
 BMW i3 layout (real i3 layout: UNKNOWN / not verified). All numbers ESTIMATE. Not tested in BeamNG.
-Run order: gen_suspension.py <outdir>  then  gen_chassis.py <outdir>/bmwi3_chassis.jbeam
+Run order: gen_suspension.py <outdir>  ...  gen_chassis.py <outdir>/bmwi3_chassis.jbeam (see build.sh)
 """
 import sys, json, math
 import numpy as np
 from scipy.optimize import least_squares, brentq
 from scipy.spatial.transform import Rotation as Rot
 from bmwi3_params import *
+from bmwi3_structure import NODES as BODY_NODES, anchors
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 CG_Z_TARGET = 0.55   # vehicle-coordinate z of the CG = 0.49 m above ground (ESTIMATE; real i3 CG height UNKNOWN)
-STEER_SIGN = 1      # flip to -1 if in-game steering is reversed (UNKNOWN until tested)
+STEER_SIGN = -1     # flip to -1 if in-game steering is reversed (UNKNOWN until tested)
 G = 9.81
 V = lambda *a: np.array(a, float)
 
@@ -120,6 +121,7 @@ def steer_geometry(d, dL_over_L):
 WHEEL_HUB_KG, WHEEL_TIRE_KG = 8.0, 4.0     # rim+hub / tire (ESTIMATE, i3 actual unknown)
 NW = dict(ax=4.0, kb=5.0, ku=4.0, ks=3.0, kc=4.0, mount=3.0, tower=8.0, sb=5.0)   # session 4: heavier nodes for explicit-integrator stability
 KS_KN, KS_ARM, KS_ANCH = 2.5e6, 2.0e6, 2.0e6
+ANCHOR_DEFORM = 45000    # [N] per mount-to-body beam; five or more beams share each mount
 # split-damper variant: bump-slow = lumped damper value; other ratios adapted from eSBR (SAMPLE_REFERENCE 3900/2300/7300/3390, split 0.08 m/s)
 DAMP_FAST, DAMP_REBOUND, DAMP_REBOUND_FAST, DAMP_VSPLIT, DAMP_CUTOFF_HZ = 0.59, 1.87, 0.87, 0.08, 500
 def mirror(p): return V(-p[0], p[1], p[2])
@@ -206,11 +208,9 @@ def write_axle(d, axle):
                   (N['ku'], nm('muf'), 'arm'), (N['ku'], nm('mur'), 'arm'),
                   (nm('sb'), nm('st'), 'spring')]
         if not F: beams.append((N['ks'], nm('rk'), 'arm'))     # rear: fixed-length toe link
-        # anchors of the mount nodes to the chassis lattice (5 nearest lattice nodes each)
+        # anchors of the mount nodes to the body structure
         for b in ('mlf','mlr','muf','mur','st','rk'):
-            q = P[nm(b)]
-            near = sorted(LATTICE, key=lambda k: np.linalg.norm(np.array(LATTICE[k])-q))[:5]
-            for k_ in near: beams.append((nm(b), k_, 'anchor'))
+            for k_ in anchors(P[nm(b)]): beams.append((nm(b), k_, 'anchor'))
     # --- emit JSON-ish text
     L = []; w = L.append
     w('{')
@@ -225,7 +225,7 @@ def write_axle(d, axle):
     open(f"{OUT}/bmwi3_suspension_{axle}.jbeam", 'w').write("\n".join(L)+"\n")
     return dict(mass=mass, moment=moment, zmoment=zmoment, nodes=len(nodes), beams=len({tuple(sorted((a,b))) for a,b,k_ in beams}))
 
-# Bisect variants (session 8). Every variant keeps node masses identical, so the lattice weights/CG do not change.
+# Bisect variants (session 8). Every variant keeps node masses identical, so the body node weights/CG do not change.
 SUSPENSION_VARIANTS = [('', 'lumped'), ('_damper', 'split')]
 WHEELDATA_VARIANTS = [
     ('',          dict(front=True,  brakes=True,  torque=True,  shafts=True,  tire='base',   label='')),
@@ -263,7 +263,8 @@ def emit_suspension(w, d, axle, PN, WN, nodes, beams, names, damper):
     w('        ["id1:","id2:"],')
     base = '{"beamPrecompression":1,"beamType":"|NORMAL","beamLongBound":1.0,"beamShortBound":1.0},'
     w('        '+base)
-    sec = {'knuckle': (KS_KN, 80, 'FLT_MAX', 'FLT_MAX'), 'arm': (KS_ARM, 60, 80000, 'FLT_MAX'), 'anchor': (KS_ANCH, 60, 80000, 'FLT_MAX')}
+    # anchors yield before the arms do: a hard hit shifts the mounts in the body instead of springing back
+    sec = {'knuckle': (KS_KN, 80, 'FLT_MAX', 'FLT_MAX'), 'arm': (KS_ARM, 60, 80000, 'FLT_MAX'), 'anchor': (KS_ANCH, 60, ANCHOR_DEFORM, 'FLT_MAX')}
     for kind in ('knuckle','arm','anchor'):
         sp, dp, de, st = sec[kind]
         w(f'        {{"beamSpring":{int(sp)},"beamDamp":{dp},"beamDeform":{json.dumps(de if isinstance(de,str) else int(de))},"beamStrength":"{st}"}},')
@@ -368,18 +369,19 @@ def emit_wheeldata(w, d, axle, WN, names, v):
         W(f'{{"enableBrakeThermals":true,"brakeDiameter":0.28,"brakeMass":{4.0 if F else 3.0},"brakeType":{bt_type},"rotorMaterial":"steel","brakeVentingCoef":{bt_vent},"squealCoefNatural":0,"squealCoefLowSpeed":0}},')
     else:
         W('{"brakeTorque":0,"brakeInputSplit":1,"brakeSplitCoef":1,"parkingTorque":0,"brakeSpring":125,"enableBrakeThermals":false},')
+    W('{"enableABS":true,"absSlipRatioTarget":0.15},')
     W('{"selfCollision":false,"collision":true},')
     for s_, tag, wd in (('r','R',1),('l','L',-1)):
         N = names[s_]; nm_ = ('F' if F else 'R')+tag
         if F: extra = f',{{"steerAxisUp:":"{N["ku"]}","steerAxisDown:":"{N["kb"]}"}}'
         elif v['torque']:
             # Session 10 fix (F.2): wheel reaction now spans 3 different structures --
-            #   torqueCoupling = rtra  (transaxle node in bmwi3_motor_R, anchored to lattice via soft+stiff mounts)
+            #   torqueCoupling = rtra  (transaxle node in bmwi3_motor_R, anchored to the body via soft+stiff mounts)
             #   torqueArm      = rdiff (differential casing in bmwi3_differential_R)
-            #   torqueArm2     = c6l1/c6r1 (chassis lattice node, far behind rear axle)
+            #   torqueArm2     = rx1l/rx1r (rear cross-member of the body structure, behind the rear axle)
             # Projected triangle area ~447 cm2 (4.8x eSBR reference 93 cm2). Nodes cannot collapse under load
             # because each sits on a different rigid body (transaxle, diff, chassis) -- matches eSBR rear topology.
-            extra = f',{{"torqueCoupling:":"rtra","torqueArm:":"rdiff","torqueArm2:":"c6{s_}1"}}'   # c6l1 for left, c6r1 for right
+            extra = f',{{"torqueCoupling:":"rtra","torqueArm:":"rdiff","torqueArm2:":"rx1{s_}"}}'
         else:
             extra = ''   # DOCS: without torqueCoupling/torqueArm no drivetrain torque reaction is generated
         W(f'{{"axleBeams":[]}},')
@@ -399,7 +401,7 @@ def emit_wheeldata(w, d, axle, WN, names, v):
 # Pattern from eSBR (sbr_suspension_F.jbeam lines 637-692, sbr_suspension_R.jbeam lines 773-826).
 # Each swaybar part has:
 #   - 2 end nodes (arbf{l/r} / arbr{l/r}) at the bar's Y, X=+/-0.45, Z=0.25 (just above chassis floor)
-#   - 1 torsionbars entry: twists about a chassis-side lateral axis (c4l1-c4r1 front, c5l1-c5r1 rear)
+#   - 1 torsionbars entry: twists about a chassis-side lateral axis (fx2l-fx2r front, rs1l-rs1r rear)
 #   - 4 rigid beams: bar end to torsion-axis node (same side) + cross-brace (so bar can only twist, not translate)
 #   - 2 drop-link beams: bar end to shock bottom (sb) on the same side (transmits motion from lower arm)
 # Real i3 bar diameters (dossier S26 / Report A, Low confidence): front 25 mm, rear 19 mm.
@@ -409,23 +411,23 @@ def emit_wheeldata(w, d, axle, WN, names, v):
 # For BMW i3 base: front 25 mm -> 2699 Nm/rad, rear 19 mm -> 2843 Nm/rad.
 SWAYBAR_SPRING_F = 2699   # 25 mm front bar (dossier Report A, Low confidence)
 SWAYBAR_SPRING_R = 2843   # 19 mm rear bar (dossier Report A, Low confidence)
+SWAYBAR_LEVER = 0.185     # [m] bar arm length the two rates above were taken for
 SWAYBAR_NODE_KG = 2.5     # per bar end node, ESTIMATE (SBR uses 1.8 front / 1.5 rear); bumped from 1.5 for integrator stability with 2.5 MN/m rigid beams
 
 def emit_swaybar(w, d, axle, names):
     F = d['F']; p = 'f' if F else 'r'
     y0 = d['y0']
-    # Bar Y position: use the chassis lattice row nearest the axle for the torsion axis.
-    # Front axle Y_F = -1.285, nearest lattice row Y = -1.10 (c4*1). Rear axle Y_R = +1.285, nearest row Y = +1.10 (c5*1).
-    axis_y = -1.10 if F else 1.10
-    axis_l = f'c4l1' if F else 'c5l1'
-    axis_r = f'c4r1' if F else 'c5r1'
-    # Bar end nodes: at X = +/-0.45 (just inboard of lower arm at X=0.42), Y = axis_y, Z = 0.25 (chassis floor level)
+    # Torsion axis: the lower cross-member of the body structure nearest the axle.
+    axis_l, axis_r = ('fx2l', 'fx2r') if F else ('rs1l', 'rs1r')
+    # Bar end nodes: at X = +/-0.45 (just inboard of lower arm at X=0.42), on the axle line, Z = 0.25
     bar_end_l = ( 0.45, y0, 0.25)
     bar_end_r = (-0.45, y0, 0.25)
     # Drop link target: shock bottom (sb) on the same side
     sb_l = names['l']['sb']   # e.g., 'fsbl' or 'rsbl'
     sb_r = names['r']['sb']
-    spring = SWAYBAR_SPRING_F if F else SWAYBAR_SPRING_R
+    # The bar rates assume a SWAYBAR_LEVER long arm; scale so the rate at the bar end stays the same for the real arm.
+    lever = math.hypot(bar_end_l[1]-BODY_NODES[axis_l][1], bar_end_l[2]-BODY_NODES[axis_l][2])
+    spring = round((SWAYBAR_SPRING_F if F else SWAYBAR_SPRING_R) * (lever/SWAYBAR_LEVER)**2)
     w(f'"bmwi3_swaybar_{axle}": {{')
     w(f'    "information":{{"authors":"bmwi3 project","name":"BMW i3 {"front" if F else "rear"} sway bar (dossier 25mm F / 19mm R, Low confidence)","value":300}},')
     w(f'    "slotType":"bmwi3_swaybar_{axle}",')
@@ -469,8 +471,7 @@ if __name__ == '__main__':
         # Session 12 (Phase A #4): swaybar mass is added per-axle (2 nodes * SWAYBAR_NODE_KG each)
         sb_mass = 2 * SWAYBAR_NODE_KG
         tot_m += sb_mass
-        # Swaybar Y position: c4*1 row for front (Y=-1.10), c5*1 row for rear (Y=1.10). Average for moment.
-        sb_y = -1.10 if ax == 'F' else 1.10
+        sb_y = Y_F if ax == 'F' else Y_R
         tot_mom += sb_mass * sb_y
         tot_z += sb_mass * 0.25  # all swaybar nodes at Z=0.25
         budget['axles'][ax] = r

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Writes info.json plus one .pc + info_<config>.json per test configuration into <outdir> (run after the jbeam generators).
-.pc layout (format 2, model, parts) and info keys: DOCS configs page + SAMPLE_REFERENCE (eSBR).
-File names carry no version; the in-game config label shows a build ID (hash of the generated jbeam files) instead."""
+"""Writes info.json plus one .pc + info_<config>.json per test configuration into <outdir>.
+File names carry no version; the in-game config label shows a build ID (hash of the generated jbeam files)."""
 import sys, json, os, glob, hashlib
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 BUILD_ID = hashlib.sha1(b''.join(open(f, 'rb').read() for f in sorted(glob.glob(os.path.join(OUT, '*.jbeam'))))).hexdigest()[:7]
@@ -16,17 +15,14 @@ BASE = {
     "bmwi3_halfshafts_R": "bmwi3_halfshafts_R",
     "bmwi3_battery": "bmwi3_battery_120",
     "bmwi3_interior": "bmwi3_interior",
-    # Session 12 (Phase A): the interior's slots list "bmwi3_steer" so the steering wheel part is picked up automatically.
-    # Swaybars slot into bmwi3_suspension_{F,R} and are picked up automatically too.
+    "bmwi3_body": "bmwi3_body",
+    "bmwi3_interior_mesh": "bmwi3_interior_mesh",
 }
 DRIVETRAIN_CHILD_SLOTS = ("bmwi3_differential_R", "bmwi3_finaldrive_R", "bmwi3_halfshafts_R")
 INERT = {"bmwi3_engine": "bmwi3_motor_R_inert", **{s: None for s in DRIVETRAIN_CHILD_SLOTS}}
-# Current test set. Session 10: torquefix is now the DEFAULT (v10 layout: rtra transaxle + rear subframe + c6 chassis arms).
-# Bisect configs used in session 8 (nobrakes, nopowertrain, tire12, damper, allvariants) were removed after the
-# in-game result; their variant parts are still generated and can be re-exposed here (overrides use INERT, *_nobrakes, *_tire12, *_damper, *_all).
 CONFIGS = [
-    ("torquefix", "Torque reaction fixed (v10)", "Session 10 fix: rear torque reaction spans 3 structures (rtra transaxle + rdiff diff + c6 chassis lattice node). Rear subframe added; motor cube anchored to subframe. Halfshaft beams added. Brake caliper arm 0.165 m. This is the working-prototype default.", {}),
-    ("notorque", "No rear torque reaction (reference)", "Drivable reference (= session-8 config C): rear wheels without torqueCoupling/torqueArm keys. Use to isolate whether any remaining issue is from the torque reaction or elsewhere.",
+    ("torquefix", "Torque reaction fixed (v10)", "Session 10 fix: rear torque reaction spans 3 structures. Rear subframe added; motor cube anchored to subframe. Halfshaft beams added. Brake caliper arm 0.165 m. This is the working-prototype default.", {}),
+    ("notorque", "No rear torque reaction (reference)", "Drivable reference: rear wheels without torqueCoupling/torqueArm keys.",
      {"bmwi3_wheeldata_R": "bmwi3_wheeldata_R_notorque"}),
 ]
 DEFAULT_CONFIG = "torquefix"

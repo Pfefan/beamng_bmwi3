@@ -7,9 +7,12 @@ All numbers ESTIMATE. Not tested in BeamNG."""
 import sys, json, math
 import numpy as np
 from bmwi3_params import *
+from bmwi3_structure import anchors, zone_nodes
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 MOTOR_NODE_KG, RDIFF_KG, RTRA_KG = 7.0, 12.0, 8.0   # ESTIMATE: motor+inverter+gear ~68 kg + rtra transaxle 8 kg (real i3 value UNKNOWN)
 BATT_KG = 280.0                              # ESTIMATE: 42.2 kWh gross pack (real mass UNKNOWN)
+MOUNT_DEFORM = 40000                         # [N] per motor-mount beam: ~8x the drive-torque load, yields in a crash
+MOUNT_DAMP = 300                             # [Ns/m] rubber mounts; SBR4 electric motor mounts use 500-1000
 GEAR = 9.665                                 # project target reduction ratio
 MAXRPM = 11000                               # Soft speed limiter at ~150 km/h (dossier S26: top speed 150 km/h limited).
                                             # Real motor hard limit ~11400 rpm (dossier, Low); BeamNG has no separate hard limiter,
@@ -26,22 +29,13 @@ for s, sx in (('l',1),('r',-1)):
     mot[f'rem3{s}']=(0.18*sx, yd-0.14, 0.50); mot[f'rem4{s}']=(0.18*sx, yd+0.16, 0.50)
 RDIFF=(0.0, yd, 0.40)
 # Session 10 fix (F.2): transaxle node 'rtra', forward of diff, below motor cube.
-# Pattern matches eSBR 'tra1' (0, yd-0.165, 0.19). Anchored to far-off-axis lattice nodes for yaw resistance.
+# Pattern matches eSBR 'tra1' (0, yd-0.165, 0.19). Anchored to far-off-axis body nodes for yaw resistance.
 RTRA=(0.0, yd-0.185, 0.30)
-# Session 10 fix (F.1): rear subframe nodes (defined in gen_chassis.py, referenced here for cube anchors).
-# 4-node rectangle wrapping the motor cube at Z=0.30 (cube bottom level). Stiff triangulated ring.
-SUBFRAME = {
-    'rsub_fl': ( 0.45, yd-0.185, 0.30),
-    'rsub_fr': (-0.45, yd-0.185, 0.30),
-    'rsub_rl': ( 0.45, yd+0.265, 0.30),
-    'rsub_rr': (-0.45, yd+0.265, 0.30),
-}
 batt = {}
 for j, y in enumerate((-0.80, 0.0, 0.80)):
     for s, sx in (('l',1),('r',-1)): batt[f'bat{j+1}{s}']=(0.30*sx, y, 0.32)
 BATT_N_KG = BATT_KG/len(batt)
-def near(p, k=5):
-    return sorted(LATTICE, key=lambda n: math.dist(LATTICE[n], p))[:k]
+BATTERY_FRAME = zone_nodes('cell', 'sill')    # the pack hangs in the floor frame of the cell
 def pos(p): return f"{p[0]:.4f},{p[1]:.4f},{p[2]:.4f}"
 L=[]; w=L.append
 mass_m = 8*MOTOR_NODE_KG+RDIFF_KG
@@ -81,31 +75,31 @@ def motor_nodes_beams(with_rdiff=False):
     if with_rdiff:
         for n in mot: w(f'        ["rdiff","{n}"],')
     w(f'        ["rtra","rdiff"],')   # transaxle-to-diff link (stiff, 2 MN/m)
-    # Session 10 fix (F.1): bottom 4 cube corners anchored to rear subframe (stiff 3 MN/m, reduced from 5 for integrator stability)
-    w('        {"beamSpring":3001000,"beamDamp":120,"beamDeform":80000,"beamStrength":"FLT_MAX"},')
+    # bottom 4 cube corners anchored to the rear motor subframe rs1/rs2 of the body structure (stiff 3 MN/m)
+    w(f'        {{"beamSpring":3001000,"beamDamp":{MOUNT_DAMP},"beamDeform":{MOUNT_DEFORM},"beamStrength":"FLT_MAX"}},')
     sub_anchors = [
-        ('rem1l','rsub_fl'),('rem1l','rsub_rl'),
-        ('rem2l','rsub_fl'),('rem2l','rsub_rl'),
-        ('rem1r','rsub_fr'),('rem1r','rsub_rr'),
-        ('rem2r','rsub_fr'),('rem2r','rsub_rr'),
+        ('rem1l','rs1l'),('rem1l','rs2l'),
+        ('rem2l','rs1l'),('rem2l','rs2l'),
+        ('rem1r','rs1r'),('rem1r','rs2r'),
+        ('rem2r','rs1r'),('rem2r','rs2r'),
     ]
     for a,b in sub_anchors: w(f'        ["{a}","{b}"],')
-    # top 4 cube corners anchored to lattice (soft 1.5 MN/m, as before)
-    w('        {"beamSpring":1501000,"beamDamp":100,"beamDeform":80000,"beamStrength":"FLT_MAX"},')
+    # top 4 cube corners anchored to the body structure (soft 1.5 MN/m)
+    w(f'        {{"beamSpring":1501000,"beamDamp":{MOUNT_DAMP},"beamDeform":{MOUNT_DEFORM},"beamStrength":"FLT_MAX"}},')
     top_corners = ['rem3l','rem4l','rem3r','rem4r']
     anch=set()
     for n in top_corners:
-        for k in near(mot[n]): anch.add((n,k))
+        for k in anchors(mot[n]): anch.add((n,k))
     for a,b in sorted(anch): w(f'        ["{a}","{b}"],')
-    # Session 10 fix (F.2): rtra anchored to far-off-axis lattice nodes (mix of stiff limiters + soft mounts)
+    # rtra anchored to far-off-axis body nodes (mix of stiff limiters + soft mounts)
     # Stiff |SUPPORT limiters to fore/aft center nodes (in-plane with motor shaft, resists translation)
     w('        {"beamPrecompression":1,"beamType":"|SUPPORT","beamLongBound":1.0,"beamShortBound":1.0},')
-    w('        {"beamSpring":5001000,"beamDamp":120,"beamDeform":80000,"beamStrength":"FLT_MAX"},')
-    for k in ('c4c1','c6c1'): w(f'        ["rtra","{k}"],')
-    # Soft |NORMAL mounts to side lattice nodes (off-axis, give long lever arm about motor shaft = yaw resistance)
+    w(f'        {{"beamSpring":5001000,"beamDamp":120,"beamDeform":{MOUNT_DEFORM},"beamStrength":"FLT_MAX"}},')
+    for k in ('f5','rx1'): w(f'        ["rtra","{k}"],')
+    # Soft |NORMAL mounts to side body nodes (off-axis, give long lever arm about motor shaft = yaw resistance)
     w('        {"beamPrecompression":1,"beamType":"|NORMAL","beamLongBound":1.0,"beamShortBound":1.0},')
-    w('        {"beamSpring":500100,"beamDamp":60,"beamDeform":80000,"beamStrength":"FLT_MAX"},')
-    for k in ('c4l1','c4r1','c6l1','c6r1'): w(f'        ["rtra","{k}"],')
+    w(f'        {{"beamSpring":500100,"beamDamp":{MOUNT_DAMP},"beamDeform":{MOUNT_DEFORM},"beamStrength":"FLT_MAX"}},')
+    for k in ('f5l','f5r','rx1l','rx1r'): w(f'        ["rtra","{k}"],')
     w('    ],')
 motor_nodes_beams()
 w('},')
@@ -161,7 +155,7 @@ for i in range(len(bn)):
     for j in range(i+1,len(bn)): w(f'        ["{bn[i]}","{bn[j]}"],')
 ba=set()
 for n,p in batt.items():
-    for k in near(p): ba.add((n,k))
+    for k in anchors(p, pool=BATTERY_FRAME): ba.add((n,k))
 for a,b in sorted(ba): w(f'        ["{a}","{b}"],')
 w('    ],')
 w('},')

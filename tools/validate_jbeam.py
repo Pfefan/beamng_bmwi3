@@ -3,11 +3,13 @@
 Usage: validate_jbeam.py [--pc config.pc] bmwi3_chassis.jbeam bmwi3_suspension_F.jbeam bmwi3_suspension_R.jbeam ...
 With --pc the slot chain follows the config's parts map instead of the slot defaults.
 Checks syntax, slot chain, node/beam/hydro/pressureWheels references, duplicates, zero-length beams, ref-node alignment,
-triangle winding, mass + CG + axle load split, wheel/lattice clearance, explicit-integrator beam stability heuristic.
+triangle winding, mass + CG + axle load split, wheel/body clearance, explicit-integrator beam stability heuristic.
 Does NOT prove the game loads/spawns/drives the vehicle. Heuristic thresholds are ESTIMATE."""
 import re, json, sys, math
 from jbeam_common import load, load_pc, walk_chain
 DT = 0.0005          # assumed physics step (ESTIMATE; real BeamNG step not verified)
+# Stability limits calibrated on the vanilla SBR4 (same metrics: network 1.84, damping 1.59, worst single beam 1.43).
+MAX_BEAM_WDT, MAX_NETWORK_WDT, MAX_NETWORK_CDT = 1.3, 1.6, 1.3
 ok = True; warns = 0
 def bad(m):
     global ok; ok = False; print('FAIL', m)
@@ -73,7 +75,7 @@ for a, b, k, L, sec in SK:
     ma, mb = M[a], M[b]
     if ma <= 0 or mb <= 0: continue
     mu = ma*mb/(ma+mb); r = DT*math.sqrt(k/mu); worst = max(worst, r)
-    if r > 1.0: warn(f'beam {a}-{b} k={k:.2e} mu={mu:.2f} dt*sqrt(k/mu)={r:.2f} >1 (ESTIMATE heuristic)')
+    if r > MAX_BEAM_WDT: warn(f'beam {a}-{b} k={k:.2e} mu={mu:.2f} dt*sqrt(k/mu)={r:.2f} > {MAX_BEAM_WDT} (ESTIMATE heuristic)')
 print('stability heuristic worst dt*sqrt(k/mu) = %.2f' % worst)
 # ---- triangles + refNodes (any part that has them)
 for pn in chain:
@@ -120,6 +122,28 @@ for pn in chain:
         # row[2], row[3], row[4] are idRef, idX, idY (node names)
         for n in r[2:5]:
             if isinstance(n, str) and n not in N: bad(f'{pn}.props: node {n} missing')
+
+# ---- flexbodies (Session 13: body mesh)
+# Build a set of all group names declared in any part's nodes section
+all_groups = set()
+for pn in chain:
+    for r in parts[pn].get('nodes', [])[1:]:
+        if isinstance(r, dict) and 'group' in r:
+            if r['group']:
+                all_groups.add(r['group'])
+    for r in parts[pn].get('pressureWheels', [])[1:]:
+        if isinstance(r, list): all_groups.update(r[1:3])     # hubGroup and tire group are created by the wheel
+for pn in chain:
+    p = parts[pn]
+    fb_rows = p.get('flexbodies', [])[1:]
+    for r in fb_rows:
+        if isinstance(r, dict): continue
+        if not isinstance(r, list) or len(r) < 2: continue
+        if r[0] == 'mesh' and r[1] == '[group]:': continue
+        if isinstance(r[1], list):
+            for grp in r[1]:
+                if grp not in all_groups:
+                    warn(f'{pn}.flexbodies: group "{grp}" not declared in any nodes section')
 # ---- pressure wheels
 
 W = {}; wheel_mass = 0
@@ -170,7 +194,7 @@ if W:
             mind = min(mind, math.hypot(max(dx-hw, 0), max(r-R, 0)) if (r > R or dx > hw) else 0)
     print('min chassis-node to tire clearance %.3f m' % mind)
     lowest = min(w['c'][2]-w['o'].get('radius', 0.35) for w in W.values())
-    print('lowest tire point z = %.4f m (ground target %.4f m; ground clearance target 0.139 m below floor z 0.25)' % (lowest, 0.25-0.139))
+    print('lowest tire point z = %.4f m (ground target %.4f m)' % (lowest, 0.111))
 
 # ---- explicit-integrator stability of the whole node network (needs numpy; ESTIMATE heuristic, dt assumed)
 try:
@@ -196,9 +220,9 @@ try:
                     Kx[3*i:3*i+3, 3*j:3*j+3] += s_*kk*Pm; Cx[3*i:3*i+3, 3*j:3*j+3] += s_*cc*Pm
     mi = np.repeat(1/np.array([Mm[x] for x in names]), 3); Ms = np.diag(np.sqrt(mi))
     wdt = DT*math.sqrt(max(np.linalg.eigvalsh(Ms@Kx@Ms))); cdt = DT*max(np.linalg.eigvalsh(Ms@Cx@Ms))
-    print('network (no wheel internals): omega*dt = %.2f, damping c*dt/m = %.2f (explicit limit ~2; this project requires < 1.0)' % (wdt, cdt))
-    if wdt > 1.0: warn('network omega*dt %.2f > 1.0' % wdt)
-    if cdt > 1.0: warn('network damping c*dt/m %.2f > 1.0' % cdt)
+    print('network (no wheel internals): omega*dt = %.2f, damping c*dt/m = %.2f (explicit limit ~2; vanilla SBR4 1.84 / 1.59)' % (wdt, cdt))
+    if wdt > MAX_NETWORK_WDT: warn('network omega*dt %.2f > %.1f' % (wdt, MAX_NETWORK_WDT))
+    if cdt > MAX_NETWORK_CDT: warn('network damping c*dt/m %.2f > %.1f' % (cdt, MAX_NETWORK_CDT))
 except ImportError:
     print('numpy not available: network stability check skipped')
 # ---- pressure-wheel internal nodes (approximate: node mass = hubWeight|tireWeight / (2*numRays))

@@ -12,6 +12,7 @@ Adds its masses to mass_budget.json 'extra' section so the chassis solver accoun
 import sys, json, math
 import numpy as np
 from bmwi3_params import *
+from bmwi3_structure import anchors, zone_nodes
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 
 # Dashboard + steering column nodes (vehicle frame: +X left, +Y back, +Z up, forward = -Y)
@@ -28,12 +29,11 @@ STRW_KG = 1.5         # steering wheel pivot node (FFB + integrator stability)
 # Steering column pivot: int_strw, in front of the driver (left-hand drive default).
 # Steering column anchor (int_strw) attached to dashboard via a torsionbar that rigidifies the column.
 INT_NODES = {
-    'dshr':    (-0.372, -0.585, 0.67),   # dashboard right anchor
-    'dsh':     ( 0.000, -0.585, 0.67),   # dashboard center anchor
-    'dshl':    ( 0.372, -0.585, 0.67),   # dashboard left anchor (driver side for LHD)
-    'int_strw':( 0.372, -0.475, 0.72),  # steering wheel pivot (driver side, in front of dash anchors)
+    'dshr':    (-0.329, -0.550, 1.0814),  # dashboard right anchor
+    'dsh':     ( 0.000, -0.550, 1.0814),  # dashboard center anchor
+    'dshl':    ( 0.329, -0.550, 1.0814),  # dashboard left anchor (driver side for LHD)
+    'int_strw':( 0.329, -0.367, 1.1564),  # steering wheel pivot (true FBX hub position + DZ)
 }
-
 def pos(p): return f"{p[0]:.4f},{p[1]:.4f},{p[2]:.4f}"
 L = []; w = L.append
 w('{')
@@ -66,13 +66,10 @@ w('        {"beamSpring":500100,"beamDamp":50,"beamDeform":20000,"beamStrength":
 w('        ["dshr","dsh"],')
 w('        ["dsh","dshl"],')
 w('        ["dshr","dshl"],')
-# dashboard anchors to chassis lattice (5 nearest lattice nodes per dash node, like the suspension mount anchors)
-import math as _math
-LATTICE_list = list(LATTICE.items())
+# the instrument-panel carrier hangs between the A-pillars, the cowl and the floor
+CARRIER_MOUNTS = zone_nodes('cell', 'sill', 'side')
 for n in ('dshr','dsh','dshl','int_strw'):
-    p = INT_NODES[n]
-    near = sorted(LATTICE_list, key=lambda kv: _math.dist(kv[1], p))[:4]
-    for k_name, _ in near:
+    for k_name in anchors(INT_NODES[n], count=4, pool=CARRIER_MOUNTS):
         w(f'        ["{n}","{k_name}"],')
 w('    ],')
 w('    "torsionbars":[')
@@ -80,7 +77,7 @@ w('        ["id1:","id2:","id3:","id4:"],')
 w('        {"spring":20000,"damp":1,"deform":18000,"strength":28000},')
 # Steering column rigidification: torsionbar between int_strw and dshl, axis through dshl-dsh (eSBR pattern line 121)
 # This makes the steering column rigid against the dashboard, so the wheel pivots cleanly.
-w('        ["int_strw","dshl","dsh","c3l1"],')
+w('        ["int_strw","dshl","dsh","f1l"],')
 w('    ],')
 w('},')
 # ---------------- bmwi3_steer (props-only steering wheel)
@@ -89,14 +86,13 @@ w('},')
 # driven by the global steering input. NO hydros needed in this part (the front suspension's hydros already
 # drive the front wheels; the steering wheel mesh just animates to match).
 w('"bmwi3_steer": {')
-w('    "information":{"authors":"bmwi3 project","name":"BMW i3 steering wheel (placeholder, no mesh yet)","value":100},')
+w('    "information":{"authors":"bmwi3 project","name":"BMW i3 steering wheel (FBX mesh)","value":100},')
 w('    "slotType":"bmwi3_steer",')
-w('    // Session 12 (Phase A #2): props-only part. The "steering" prop function is built into BeamNG and rotates')
-w('    // the mesh around the idRef -> midpoint(idX,idY) axis using the steering input. min/max give lock-to-lock range.')
-w('    // TODO (Phase B): replace "PLACEHOLDER" mesh name with the actual BMW i3 steering wheel mesh from the FBX.')
+w('    // Session 13: real steering wheel mesh from the FBX (2782 vertmeshes, 6 materials).')
+w('    // The "steering" prop function rotates the mesh around the column axis using the steering input.')
 w('    "props":[')
 w('        ["func","mesh","idRef:","idX:","idY:","baseRotation","rotation","translation","min","max","offset","multiplier"],')
-w('        ["steering","PLACEHOLDER_i3_steer","int_strw","dshl","dsh",{"x":0,"y":90,"z":180},{"x":0,"y":0,"z":1},{"x":0,"y":0,"z":0},-1000,1000,0,1],')
+w('        ["steering","i3_steer","int_strw","dshl","dsh",{"x":0,"y":90,"z":180},{"x":0,"y":0,"z":1},{"x":0,"y":0,"z":0},-1000,1000,0,1,{"baseTranslation":{"x":0,"y":0,"z":0}}],')
 w('    ],')
 w('},')
 w('}')
