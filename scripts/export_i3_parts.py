@@ -429,7 +429,7 @@ def main():
     write_dae(f'{ART}/wheels.dae', wheel_meshes)
 
     # ---------- steering.dae ----------
-    # centered at origin; +Z along the column toward the driver, +X top, +Y left.
+    # centered at origin; +Z along the column toward the driver, flat rim edge on +Y (see steer_v).
     # Derived from the prop frame (int_strw -> dshl column axis), matching the
     # official steer_01a pattern: baseRotation {0,90,180}, axis {0,0,1}.
     axis = vnorm(vsub(DSH_L, INT_STRW))          # down the column (toward dash)
@@ -442,7 +442,9 @@ def main():
     def steer_v(i):
         p = jbeam_v(parts['SteeringWheel'], i)
         d = vsub(p, INT_STRW)
-        return (vdot(d, ex), vdot(d, ey), vdot(d, ez))
+        # Vanilla steer_01a convention (checked on sbr.dae): +Z toward the driver, flat rim edge on +Y.
+        # The i3 rim's flat edge lands on +X in the column frame, so the mesh is rolled 90 deg about Z.
+        return (vdot(d, ey), -vdot(d, ex), vdot(d, ez))
 
     steer_mesh = build_mesh(parts['SteeringWheel'], 'i3_steer', vertex_fn=steer_v, report=report)
     write_dae(f'{ART}/steering.dae', [steer_mesh])

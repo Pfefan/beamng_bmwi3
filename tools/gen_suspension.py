@@ -15,6 +15,7 @@ from bmwi3_structure import NODES as BODY_NODES, anchors
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 CG_Z_TARGET = 0.55   # vehicle-coordinate z of the CG = 0.49 m above ground (ESTIMATE; real i3 CG height UNKNOWN)
 STEER_SIGN = -1     # flip to -1 if in-game steering is reversed (UNKNOWN until tested)
+FFB_COEF = 4.0      # steering force feedback base coefficient (Session 15, see emit_suspension); in-game: Tuning > Chassis > FFB multiplier
 G = 9.81
 V = lambda *a: np.array(a, float)
 
@@ -28,8 +29,10 @@ def design(axle, ks_dy=0.140):
     d['ax_in']  = V(hx-hw, y0, HUB_Z)
     d['ax_out'] = V(hx+hw, y0, HUB_Z)
     d['ax_c']   = V(hx, y0, HUB_Z)
-    d['kb'] = V(hx-0.050, y0+0.000, HUB_Z-0.200)      # lower ball joint  (kingpin inclination ~8.5 deg)
-    d['ku'] = V(hx-0.110, y0+(0.030 if F else 0.0), HUB_Z+0.200)  # upper ball joint  (caster ~4.3 deg front)
+    # Session 15: front caster 4.3 -> 6.4 deg and mechanical trail 11 -> 27 mm (dossier alignment: caster +5.5..+7 deg).
+    # 11 mm trail gave almost no self-aligning torque: light FFB and wheels that stayed at full lock.
+    d['kb'] = V(hx-0.050, y0-(0.010 if F else 0.0), HUB_Z-0.200)  # lower ball joint  (kingpin inclination ~8.5 deg)
+    d['ku'] = V(hx-0.110, y0+(0.035 if F else 0.0), HUB_Z+0.200)  # upper ball joint  (caster ~6.4 deg front)
     d['ks'] = V(hx-0.065, y0+ks_dy, HUB_Z-0.060)      # steering arm / toe-link outer joint
     d['kc'] = V(hx-0.040, y0-0.165, HUB_Z)            # brake caliper / nodeArm (session 10 fix F.5: 0.130->0.165 m forward of axle to clear 0.15 m validator threshold; rotor radius 0.13 m so slightly past rotor edge, acceptable for draft)
     d['mlf']= V(0.42, y0-0.30, GROUND_Z+0.16)
@@ -118,9 +121,12 @@ def steer_geometry(d, dL_over_L):
     return math.degrees(math.atan2(a[1], a[0])), delta
 
 # ---------------- mass accounting (kg, ESTIMATE)
-WHEEL_HUB_KG, WHEEL_TIRE_KG = 8.0, 4.0     # rim+hub / tire (ESTIMATE, i3 actual unknown)
+# Session 15b: raised wheel+tire mass to 16.8 kg (closer to real 19" i3 forged rim + 155/70R19 tire ~16 kg) so hub/tire
+# beams can run at vanilla stiffness without hitting explicit-integrator limits.
+WHEEL_HUB_KG, WHEEL_TIRE_KG = 11.2, 5.6    # rim+hub (0.35 kg/node) / tire (0.175 kg/node)
 NW = dict(ax=4.0, kb=5.0, ku=4.0, ks=3.0, kc=4.0, mount=3.0, tower=8.0, sb=5.0)   # session 4: heavier nodes for explicit-integrator stability
-KS_KN, KS_ARM, KS_ANCH = 2.5e6, 2.0e6, 2.0e6
+# Session 15b: stiffened knuckle/arm/anchor springs (was 2.5/2.0/2.0 MN/m) to eliminate rear-wheel wobble under full EV torque.
+KS_KN, KS_ARM, KS_ANCH = 5.0e6, 5.0e6, 3.5e6
 ANCHOR_DEFORM = 45000    # [N] per mount-to-body beam; five or more beams share each mount
 # split-damper variant: bump-slow = lumped damper value; other ratios adapted from eSBR (SAMPLE_REFERENCE 3900/2300/7300/3390, split 0.08 m/s)
 DAMP_FAST, DAMP_REBOUND, DAMP_REBOUND_FAST, DAMP_VSPLIT, DAMP_CUTOFF_HZ = 0.59, 1.87, 0.87, 0.08, 500
@@ -153,7 +159,7 @@ def build_axle(axle):
     corner = M_TARGET*(FRONT_FRAC if F else 1-FRONT_FRAC)/2
     unsprung = WHEEL_HUB_KG+WHEEL_TIRE_KG + 2*NW['ax']+NW['kb']+NW['ku']+NW['ks']+NW['kc']+NW['sb']+0.5*4*NW['mount']
     sprung = corner-unsprung
-    fr = 1.25 if F else 1.35; zeta = 0.30
+    fr = 1.30 if F else 1.50; zeta = 0.30   # Session 15: dossier ride frequencies (1.3/1.5 Hz, basis of its 21/39 N/mm estimate)
     kw = sprung*(2*math.pi*fr)**2; cw = 2*zeta*math.sqrt(kw*sprung)
     ks_s = kw/MRa**2; cs_s = cw/MRa**2
     Fw = sprung*G; Fs = Fw/MRa; pre = Fs/ks_s               # precompressionRange [m] (DOCS: positive lengthens at spawn)
@@ -225,8 +231,8 @@ def write_axle(d, axle):
     open(f"{OUT}/bmwi3_suspension_{axle}.jbeam", 'w').write("\n".join(L)+"\n")
     return dict(mass=mass, moment=moment, zmoment=zmoment, nodes=len(nodes), beams=len({tuple(sorted((a,b))) for a,b,k_ in beams}))
 
-# Bisect variants (session 8). Every variant keeps node masses identical, so the body node weights/CG do not change.
-SUSPENSION_VARIANTS = [('', 'lumped'), ('_damper', 'split')]
+# Session 15b: split BOUNDED damper (1.87x rebound) is now the default to suppress rear wheel hop under full EV torque.
+SUSPENSION_VARIANTS = [('', 'split'), ('_lumped', 'lumped')]
 WHEELDATA_VARIANTS = [
     ('',          dict(front=True,  brakes=True,  torque=True,  shafts=True,  tire='base',   label='')),
     ('_nobrakes', dict(front=True,  brakes=False, torque=True,  shafts=True,  tire='base',   label='BISECT: no service/parking brake')),
@@ -264,16 +270,20 @@ def emit_suspension(w, d, axle, PN, WN, nodes, beams, names, damper):
     base = '{"beamPrecompression":1,"beamType":"|NORMAL","beamLongBound":1.0,"beamShortBound":1.0},'
     w('        '+base)
     # anchors yield before the arms do: a hard hit shifts the mounts in the body instead of springing back
-    sec = {'knuckle': (KS_KN, 80, 'FLT_MAX', 'FLT_MAX'), 'arm': (KS_ARM, 60, 80000, 'FLT_MAX'), 'anchor': (KS_ANCH, 60, ANCHOR_DEFORM, 'FLT_MAX')}
+    sec = {'knuckle': (KS_KN, 100, 'FLT_MAX', 'FLT_MAX', None),
+           'arm':     (KS_ARM, 250, 80000, 'FLT_MAX', 500),
+           'anchor':  (KS_ANCH, 100, ANCHOR_DEFORM, 'FLT_MAX', None)}
     for kind in ('knuckle','arm','anchor'):
-        sp, dp, de, st = sec[kind]
-        w(f'        {{"beamSpring":{int(sp)},"beamDamp":{dp},"beamDeform":{json.dumps(de if isinstance(de,str) else int(de))},"beamStrength":"{st}"}},')
+        sp, dp, de, st, cutoff = sec[kind]
+        extra_opt = f',"dampCutoffHz":{cutoff}' if cutoff else ''
+        w(f'        {{"beamSpring":{int(sp)},"beamDamp":{dp},"beamDeform":{json.dumps(de if isinstance(de,str) else int(de))},"beamStrength":"{st}"{extra_opt}}},')
         seen = set()
         for a, b, k_ in beams:
             if k_ != kind: continue
             key = tuple(sorted((a,b)))
             if key in seen: continue
             seen.add(key); w(f'        ["{a}","{b}"],')
+    w('        {"dampCutoffHz":""},')
     # springs: one precompression per beam is identical here
     c = d['c_spring']
     lumped = damper == 'lumped'
@@ -324,6 +334,15 @@ def emit_suspension(w, d, axle, PN, WN, nodes, beams, names, damper):
         w(f'        ["{names["l"]["ks"]}","{names["l"]["rk"]}",{{"factor":{-f_:.5f},"steeringWheelLock":{d["wheel_lock"]},"inRate":1.25,"outRate":1.25}}],')
         w(f'        ["{names["r"]["ks"]}","{names["r"]["rk"]}",{{"factor":{f_:.5f},"steeringWheelLock":{d["wheel_lock"]},"inRate":1.25,"outRate":1.25}}],')
         w('    ],')
+        # Session 15: force feedback. hydros.lua defaults FFBcoef to 1 (x1.2) when a vehicle sets none -- the cause of the
+        # "almost no resistance" report. FFB force ~ FFBcoef * hydro displacement error ~ FFBcoef * F_rod / (k * L * factor).
+        # eSBR: coef 20, k 12.0 MN/m, L 0.38 m, factor 0.255. Here k 2.0 MN/m, L ~0.38 m, factor ~0.24 -> coef ~3.1 for the
+        # same feel per Newton of tie-rod force; FFB_COEF puts the default slightly above that (i3 EPS is not featherweight).
+        w('    "variables":[')
+        w('        ["name","type","unit","category","default","min","max","title","description"],')
+        w('        ["$ffbstrength","range","","Chassis",1,0.5,2.0,"Force Feedback Multiplier","Scales the steering force feedback for this setup",{"minDis":50,"maxDis":200}],')
+        w('    ],')
+        w(f'    "input":{{"FFBcoef":"$=$ffbstrength*{FFB_COEF}"}},')
     w('},')
 
 def emit_wheeldata(w, d, axle, WN, names, v):
@@ -338,23 +357,29 @@ def emit_wheeldata(w, d, axle, WN, names, v):
     w('    "pressureWheels":[')
     w('        ["name","hubGroup","group","node1:","node2:","nodeS","nodeArm:","wheelDir"],')
     W = lambda s: w('        '+s)
+    # Session 15b: hub + tire carcass stiffened to vanilla 18"/19" road-wheel levels (old DOCS-example values were ~half of
+    # vanilla, causing the rear rim+tire to flex/wobble laterally under 1208 Nm/wheel instant EV torque).
+    # Pressures: factory BMW i3 33 psi front / 41 psi rear (2.3 / 2.8 bar).
+    # Grip: tuned to modern standard road compound (vanilla 17x7/18x8 standard: noLoad 1.39-1.41, slope 0.00015-0.00016, full 0.50).
+    psi = 33 if F else 41
+    side_k = int(round(psi * 950))
     W('{"hasTire":true,"disableMeshBreaking":false,"disableHubMeshBreaking":false},')
     W(f'{{"radius":{TIRE_R:.4f},"tireWidth":0.155,"hubRadius":{RIM_R:.4f},"hubWidth":0.160,"wheelOffset":0,"numRays":{12 if robust else 16}}},')
-    W('{"hubTreadBeamSpring":501000,"hubTreadBeamDamp":6,"hubPeripheryBeamSpring":501000,"hubPeripheryBeamDamp":6},')
-    W('{"hubSideBeamSpring":701000,"hubSideBeamDamp":6,"hubBeamDeform":15000,"hubBeamStrength":66000},')
+    W('{"hubTreadBeamSpring":901000,"hubTreadBeamDamp":10,"hubPeripheryBeamSpring":901000,"hubPeripheryBeamDamp":10},')
+    W('{"hubSideBeamSpring":1101000,"hubSideBeamDamp":10,"hubBeamDeform":40000,"hubBeamStrength":78000},')
     W(f'{{"hubWeight":{WHEEL_HUB_KG},"tireWeight":{WHEEL_TIRE_KG},"hubNodeMaterial":"|NM_METAL","hubFrictionCoef":0.5}},')
     reinf = 'false' if robust else 'true'
     W(f'{{"enableTireReinfBeams":false,"enableTireLbeams":true,"enableTireSideReinfBeams":false,"enableTreadReinfBeams":{reinf},"enableTirePeripheryReinfBeams":{reinf}}},')
-    W('{"wheelSideBeamSpring":19250,"wheelSideBeamDamp":20,"wheelSideBeamSpringExpansion":281000,"wheelSideBeamDampExpansion":30},')
-    W('{"wheelSideTransitionZone":0.09,"wheelSideBeamPrecompression":0.98},')
-    W('{"wheelReinfBeamSpring":15000,"wheelReinfBeamDamp":140,"wheelReinfBeamDampCutoffHz":500,"wheelReinfBeamPrecompression":0.98},')
-    W('{"wheelTreadBeamSpring":50000,"wheelTreadBeamDamp":50,"wheelTreadBeamDampCutoffHz":500,"wheelTreadBeamPrecompression":0.98},')
-    W('{"wheelTreadReinfBeamSpring":120000,"wheelTreadReinfBeamDamp":40,"wheelTreadReinfBeamDampCutoffHz":500,"wheelTreadReinfBeamPrecompression":0.98},')
-    W('{"wheelPeripheryBeamSpring":35000,"wheelPeripheryBeamDamp":23,"wheelPeripheryBeamDampCutoffHz":500,"wheelPeripheryBeamPrecompression":0.98},')
-    W('{"wheelPeripheryReinfBeamSpring":95000,"wheelPeripheryReinfBeamDamp":23,"wheelPeripheryReinfBeamDampCutoffHz":500,"wheelPeripheryReinfBeamPrecompression":0.98},')
-    W('{"nodeMaterial":"|NM_RUBBER","triangleCollision":false,"pressurePSI":35,"dragCoef":5},')
-    W('{"frictionCoef":1.0,"slidingFrictionCoef":1.0,"treadCoef":0.7,"noLoadCoef":1.28,"loadSensitivitySlope":0.00019,"fullLoadCoef":0.4,"softnessCoef":0.7},')
-    W('{"wheelSideBeamDeform":11000,"wheelSideBeamStrength":15000,"wheelTreadBeamDeform":10000,"wheelTreadBeamStrength":13000,"wheelPeripheryBeamDeform":40000,"wheelPeripheryBeamStrength":40000},')
+    W(f'{{"wheelSideBeamSpring":{side_k},"wheelSideBeamDamp":25,"wheelSideBeamSpringExpansion":421000,"wheelSideBeamDampExpansion":35}},')
+    W('{"wheelSideTransitionZone":0.09,"wheelSideBeamPrecompression":0.985},')
+    W('{"wheelReinfBeamSpring":31000,"wheelReinfBeamDamp":190,"wheelReinfBeamDampCutoffHz":500,"wheelReinfBeamPrecompression":0.98},')
+    W('{"wheelTreadBeamSpring":60000,"wheelTreadBeamDamp":75,"wheelTreadBeamDampCutoffHz":500,"wheelTreadBeamPrecompression":0.98},')
+    W('{"wheelTreadReinfBeamSpring":151000,"wheelTreadReinfBeamDamp":60,"wheelTreadReinfBeamDampCutoffHz":500,"wheelTreadReinfBeamPrecompression":0.98},')
+    W('{"wheelPeripheryBeamSpring":50000,"wheelPeripheryBeamDamp":35,"wheelPeripheryBeamDampCutoffHz":500,"wheelPeripheryBeamPrecompression":0.98},')
+    W('{"wheelPeripheryReinfBeamSpring":121000,"wheelPeripheryReinfBeamDamp":35,"wheelPeripheryReinfBeamDampCutoffHz":500,"wheelPeripheryReinfBeamPrecompression":0.98},')
+    W(f'{{"nodeMaterial":"|NM_RUBBER","triangleCollision":false,"pressurePSI":{psi},"dragCoef":5}},')
+    W('{"frictionCoef":1.0,"slidingFrictionCoef":1.0,"stribeckVelMult":1.2,"treadCoef":0.7,"noLoadCoef":1.40,"loadSensitivitySlope":0.00016,"fullLoadCoef":0.50,"softnessCoef":0.7},')
+    W('{"wheelSideBeamDeform":22000,"wheelSideBeamStrength":28000,"wheelTreadBeamDeform":14000,"wheelTreadBeamStrength":18000,"wheelPeripheryBeamDeform":55000,"wheelPeripheryBeamStrength":55000},')
     bt = 1500 if F else 800
     # Session 12 (Phase A tuning): brake disc sizes per dossier S21 (Brembo catalogue, Medium-High confidence).
     # Front: 280x20 mm vented, single-piston 54 mm caliper -> realistic max brake torque ~1500 Nm at full pedal.

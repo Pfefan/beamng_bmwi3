@@ -122,8 +122,15 @@ w('    "beams":[["id1:","id2:"],{"beamPrecompression":1,"beamType":"|NORMAL","be
 for n in mot: w(f'        ["rdiff","{n}"],')
 # Session 10 fix (F.8): halfshaft beams (rw1l/rw1r to rdiff) -- physical load path from wheel hub to diff,
 # matching SBR sbr_differential_R.jbeam lines 315-316. optional:true so configs without diff don't fail.
+# Session 15: these were plain NORMAL beams at 2 MN/m, i.e. a fixed-length rod from hub to diff. The hub's arc on the
+# wishbones does not keep that length, so under throttle squat the rod pulled the hub in/out -> toe/camber wobble of
+# the rear wheels. eSBR uses BOUNDED beams with zero spring that only act outside +-2 % (plunging CV joint).
+w('        {"beamPrecompression":1,"beamType":"|BOUNDED","beamLongBound":0.03,"beamShortBound":0.03},')
+w('        {"beamSpring":0,"beamDamp":0,"beamDeform":3600,"beamStrength":9500},')
+w('        {"beamLimitSpring":7501000,"beamLimitDamp":250},')
 w('        ["rw1l","rdiff",{"name":"halfshaft_RL","breakGroup":"wheel_RL","breakGroupType":1,"deformGroup":"wheelaxleRL","deformationTriggerRatio":0.001,"optional":true}],')
 w('        ["rw1r","rdiff",{"name":"halfshaft_RR","breakGroup":"wheel_RR","breakGroupType":1,"deformGroup":"wheelaxleRR","deformationTriggerRatio":0.001,"optional":true}],')
+w('        {"beamPrecompression":1,"beamType":"|NORMAL","beamLongBound":1.0,"beamShortBound":1.0},')
 w('    ],')
 w('},')
 w('"bmwi3_finaldrive_R": {')

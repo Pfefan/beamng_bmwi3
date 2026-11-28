@@ -9,7 +9,7 @@
 #   sh tools/build.sh --reexport # export then build in one step
 set -e
 cd "$(dirname "$0")"
-[ -x ../.venv/bin/python3 ] && PATH="$(cd ../.venv/bin && pwd):$PATH"
+[ -x ../.venv/bin/python3 ] && PATH="$(cd .. && pwd)/.venv/bin:$PATH"
 ROOT=$(cd .. && pwd)
 O=$ROOT/build/generated
 ART=$ROOT/build/art

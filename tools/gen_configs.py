@@ -22,9 +22,8 @@ DRIVETRAIN_CHILD_SLOTS = ("bmwi3_differential_R", "bmwi3_finaldrive_R", "bmwi3_h
 INERT = {"bmwi3_engine": "bmwi3_motor_R_inert", **{s: None for s in DRIVETRAIN_CHILD_SLOTS}}
 CONFIGS = [
     ("torquefix", "Torque reaction fixed (v10)", "Session 10 fix: rear torque reaction spans 3 structures. Rear subframe added; motor cube anchored to subframe. Halfshaft beams added. Brake caliper arm 0.165 m. This is the working-prototype default.", {}),
-    ("notorque", "No rear torque reaction (reference)", "Drivable reference: rear wheels without torqueCoupling/torqueArm keys.",
-     {"bmwi3_wheeldata_R": "bmwi3_wheeldata_R_notorque"}),
 ]
+DEFAULT_CONFIG = "torquefix"
 DEFAULT_CONFIG = "torquefix"
 PAINT = "Test Grey"
 info = {

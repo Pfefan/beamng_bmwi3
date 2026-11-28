@@ -30,7 +30,7 @@ S = {
         "baseColorFactor": [0.82, 0.36, 0.10, 1],
         "metallicFactor": 0.15, "roughnessFactor": 0.35,
     },
-    "CarPaintBlack": {"baseColorFactor": [0.04, 0.04, 0.04, 1], "metallicFactor": 0.6, "roughnessFactor": 0.3},
+    "CarPaintBlack": {"baseColorFactor": [0.015, 0.015, 0.016, 1], "metallicFactor": 0.0, "roughnessFactor": 0.4},
     "Plastic": {"baseColorFactor": [0.13, 0.13, 0.13, 1], "metallicFactor": 0.0, "roughnessFactor": 0.75},
     "PlasticDkPlain": {"baseColorFactor": [0.09, 0.09, 0.09, 1], "metallicFactor": 0.0, "roughnessFactor": 0.8},
     "BlackPlain": {"baseColorFactor": [0.02, 0.02, 0.02, 1], "metallicFactor": 0.0, "roughnessFactor": 0.9},
@@ -41,9 +41,9 @@ S = {
     # ---- glass (translucent) ----
     "GlassWinds": {"baseColorFactor": [0.62, 0.70, 0.74, 1], "metallicFactor": 1.0, "roughnessFactor": 0.05,
                    "opacityFactor": 0.35},
-    "GlassTextured": {  # window blackout/trim atlas (ExteriorOST.jpg)
-        "baseColorMap": "/vehicles/bmwi3/art/ExteriorOST.jpg",
-        "metallicFactor": 0.9, "roughnessFactor": 0.06, "opacityFactor": 0.55,
+    "GlassTextured": { 
+        "baseColorMap": "/vehicles/bmwi3/art/ExteriorOST_glass.jpg",
+        "metallicFactor": 0.25, "roughnessFactor": 0.2, "opacityFactor": 0.6,
     },
     "GlassLights": {"baseColorFactor": [0.80, 0.83, 0.86, 1], "metallicFactor": 1.0, "roughnessFactor": 0.05,
                     "opacityFactor": 0.45},

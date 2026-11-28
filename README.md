@@ -1,8 +1,7 @@
-BMW i3 BeamNG project (session 11)
-STATUS: WORKING PROTOTYPE. Session 10 added rear subframe + transaxle node (rtra) so the rear torque-reaction
-triangle spans 3 rigid structures (transaxle, diff, chassis) matching eSBR topology. Session 11 user test
-confirms: car spawns stable, holds shape, IS DRIVABLE. This is the working-prototype base.
-Read docs/BUILD_STATE.md first; see "Roadmap" section there for next steps to make it an actual usable mod.
+BMW i3 BeamNG project (session 14)
+STATUS: drivable prototype with the full visual model and a crash-capable body structure (tools/bmwi3_structure.py).
+The Session 14 build (new body, steering-wheel and black-panel fixes) is NOT yet tested in game.
+Read docs/BUILD_STATE.md first: it lists the known risks and the prioritised next steps.
 
 Layout (only sources are tracked in git; everything under build/ is regenerated and git-ignored)
   tools/   generators, bmwi3_structure.py (body), validator, physics_sim.py, gen_configs.py (test configs), package.py, build.sh

@@ -8,17 +8,54 @@ mass_budget.json. Run after gen_suspension.py, gen_drivetrain.py and gen_interio
 Usage: gen_chassis.py <outdir>/bmwi3_chassis.jbeam
 """
 import json
+import math
 import os
 import sys
 from collections import defaultdict
 
 import numpy as np
 
-from bmwi3_params import M_TARGET
+from bmwi3_params import M_TARGET, TRACK_F, TRACK_R, TIRE_R, HUB_Z, Y_F, Y_R
 from bmwi3_structure import BEAMS, NODES, NODE_ZONES, PLASTIC_ZONES, SKIN_NODES, TRIANGLES, ZONES, beam_properties
 
 OUT = sys.argv[1]
 MIN_NODE_KG = 0.8       # lighter nodes would need softer beams to stay stable at 2000 Hz
+# Tire sweep envelope (Session 15): front steers about the kingpin, rear is fixed; 120 mm bump travel.
+WELL_RADIUS_F = math.hypot(TIRE_R, 0.0775 + 0.05) + 0.03   # front: tire radius + half-width/kingpin offset + 3 cm margin
+WELL_RADIUS_R = TIRE_R + 0.02                               # rear: unsteered tire radius + 2 cm margin
+WELL_HALF_W_R = 0.0775 + 0.04                               # rear: half tire width + 4 cm lateral margin
+WELL_BUMP = 0.12
+
+
+def _point_segment_distance(p, a, b):
+    t = np.clip((p - a) @ (b - a) / ((b - a) @ (b - a)), 0.0, 1.0)
+    return np.linalg.norm(p - (a + t * (b - a)))
+
+
+def wheel_well_triangles():
+    """Collision triangles that reach into a tire's sweep envelope (sampled on the triangle surface)."""
+    wells = set()
+    for is_front, track, y in ((True, TRACK_F, Y_F), (False, TRACK_R, Y_R)):
+        for side in (1, -1):
+            cx = side * track / 2
+            a = np.array([cx, y, HUB_Z]); b = a + [0, 0, WELL_BUMP]
+            for tri in TRIANGLES:
+                p0, p1, p2 = (np.array(NODES[n]) for n in tri)
+                for u in np.linspace(0, 1, 9):
+                    for v in np.linspace(0, 1 - u, max(2, int(round(9 * (1 - u))))):
+                        p = p0 + u * (p1 - p0) + v * (p2 - p0)
+                        if is_front:
+                            hit = _point_segment_distance(p, a, b) < WELL_RADIUS_F
+                        else:
+                            # Unsteered rear wheel: cylinder along X around the hub bump segment
+                            z_clamped = min(max(p[2], HUB_Z), HUB_Z + WELL_BUMP)
+                            hit = abs(p[0] - cx) < WELL_HALF_W_R and math.hypot(p[1] - y, p[2] - z_clamped) < WELL_RADIUS_R
+                        if hit:
+                            wells.add(tri)
+                            break
+                    if tri in wells:
+                        break
+    return wells
 
 
 def balanced_weights():
@@ -95,14 +132,25 @@ def main():
     w('    "triangles":[')
     w('        ["id1:","id2:","id3:"],')
     w('        {"dragCoef":10},{"groundModel":"metal"},{"triangleType":"NORMALTYPE"},')
+    wells = wheel_well_triangles()
     for a, b, c in TRIANGLES:
-        w(f'        ["{a}","{b}","{c}"],')
+        if (a, b, c) not in wells:
+            w(f'        ["{a}","{b}","{c}"],')
+    # Session 15: the coarse fender faces span the wheel arch and cut into the tire at full bump/steer. A loaded tire
+    # pushed through those one-sided triangles and got caught behind them ("front wheel stuck inside the body").
+    # They stay as aero/drag faces but no longer collide; the arch nodes themselves still collide.
+    w('        {"triangleType":"NONCOLLIDABLE"},')
+    for a, b, c in TRIANGLES:
+        if (a, b, c) in wells:
+            w(f'        ["{a}","{b}","{c}"],')
+    w('        {"triangleType":"NORMALTYPE"},')
     w('    ],')
     w('},')
     w('}')
     open(OUT, 'w').write('\n'.join(out) + '\n')
     light, heavy = min(weights.values()), max(weights.values())
-    print(f'{len(NODES)} nodes, {len(BEAMS)} beams, {len(TRIANGLES)} triangles; '
+    print(f'{len(NODES)} nodes, {len(BEAMS)} beams, {len(TRIANGLES)} triangles '
+          f'({len(wells)} wheel-well triangles non-collidable: {sorted(wells)}); '
           f'body {body_mass:.1f} kg, node weights {light:.2f}..{heavy:.2f} kg')
 
 

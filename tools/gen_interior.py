@@ -34,6 +34,11 @@ INT_NODES = {
     'dshl':    ( 0.329, -0.550, 1.0814),  # dashboard left anchor (driver side for LHD)
     'int_strw':( 0.329, -0.367, 1.1564),  # steering wheel pivot (true FBX hub position + DZ)
 }
+
+# Driver camera: eye position behind the wheel, held by 6 roof/pillar body nodes.
+CAM_EYE = (0.329, 0.10, 1.42)
+CAM_ANCHORS = anchors(CAM_EYE, count=6, pool=zone_nodes('cell', 'sill', 'side', 'green'))
+
 def pos(p): return f"{p[0]:.4f},{p[1]:.4f},{p[2]:.4f}"
 L = []; w = L.append
 w('{')
@@ -72,6 +77,15 @@ for n in ('dshr','dsh','dshl','int_strw'):
     for k_name in anchors(INT_NODES[n], count=4, pool=CARRIER_MOUNTS):
         w(f'        ["{n}","{k_name}"],')
 w('    ],')
+w('    "camerasInternal":[')
+w('        ["type", "x", "y", "z", "fov", "id1:", "id2:", "id3:", "id4:", "id5:", "id6:"],')
+w('        {"nodeWeight":1.9},')
+w('        {"selfCollision":false},')
+w('        {"collision":false},')
+w('        {"beamSpring":55000,"beamDamp":250},')
+ids = ",".join(f'"{n}"' for n in CAM_ANCHORS)
+w(f'        ["driver", {CAM_EYE[0]}, {CAM_EYE[1]}, {CAM_EYE[2]}, 65, {ids}, {{"isInside":true,"beamDeform":5001000,"beamStrength":"FLT_MAX"}}],')
+w('    ],')
 w('    "torsionbars":[')
 w('        ["id1:","id2:","id3:","id4:"],')
 w('        {"spring":20000,"damp":1,"deform":18000,"strength":28000},')
@@ -92,7 +106,9 @@ w('    // Session 13: real steering wheel mesh from the FBX (2782 vertmeshes, 6 
 w('    // The "steering" prop function rotates the mesh around the column axis using the steering input.')
 w('    "props":[')
 w('        ["func","mesh","idRef:","idX:","idY:","baseRotation","rotation","translation","min","max","offset","multiplier"],')
-w('        ["steering","i3_steer","int_strw","dshl","dsh",{"x":0,"y":90,"z":180},{"x":0,"y":0,"z":1},{"x":0,"y":0,"z":0},-1000,1000,0,1,{"baseTranslation":{"x":0,"y":0,"z":0}}],')
+# Session 15: in-game test showed the wheel upside down. props.lua: angle = clamp(input*multiplier, min, max) + offset about
+# the rotation axis (the column), so offset 180 rolls the mesh half a turn without touching the steering direction.
+w('        ["steering","i3_steer","int_strw","dshl","dsh",{"x":0,"y":90,"z":180},{"x":0,"y":0,"z":1},{"x":0,"y":0,"z":0},-1000,1000,180,1,{"baseTranslation":{"x":0,"y":0,"z":0}}],')
 w('    ],')
 w('},')
 w('}')
