@@ -1,23 +1,37 @@
-BMW i3 BeamNG project (session 14)
-STATUS: drivable prototype with the full visual model and a crash-capable body structure (tools/bmwi3_structure.py).
-The Session 14 build (new body, steering-wheel and black-panel fixes) is NOT yet tested in game.
-Read docs/BUILD_STATE.md first: it lists the known risks and the prioritised next steps.
+# BMW i3 (I01) — BeamNG.drive Mod
 
-Layout (only sources are tracked in git; everything under build/ is regenerated and git-ignored)
-  tools/   generators, bmwi3_structure.py (body), validator, physics_sim.py, gen_configs.py (test configs), package.py, build.sh
-  docs/    BUILD_STATE (read first), IMPLEMENTATION_NOTES, TEST_RESULTS
-  build/generated/     generated JBeam, .pc/info files, reports, per-config validator output (wiped on every build)
-  build/bmwi3_test.zip the mod package, ALWAYS this name, overwritten on every build
+A realistic **BMW i3 120Ah** (RWD BEV) mod for Beamng.drive, generated from Python scripts and tuned against real BMW i3 specs and real-world driving feel.
 
-Install: keep exactly one bmwi3 zip in the BeamNG mods folder: bmwi3_test.zip (replace it on every new build).
-The in-game config name ends with a build ID like [xxxxxxx] (hash of the jbeam files) to show which build is loaded.
-Default config is "Torque reaction fixed (v10)" -- the working-prototype base.
+## Current Status
 
-Setup (once): python3 -m venv .venv && .venv/bin/pip install numpy scipy
-Build:        sh tools/build.sh      (generate -> validate default chain + every .pc -> build/bmwi3_test.zip)
-Physics sim:  offline node/beam simulator (NOT BeamNG), run by build.sh as a gate. By hand, from tools/ with J = the six jbeam files:
-              ../.venv/bin/python physics_sim.py drop $J
-              ../.venv/bin/python physics_sim.py crash --speed 50 [--side front|rear|left] [--overlap 0.4] $J
-Body:         tools/bmwi3_structure.py = node table, shell faces, members and per-zone stiffness/yield values (the crash tuning knobs).
-Steering sign: if reversed in game set STEER_SIGN = -1 in tools/gen_suspension.py and rebuild.
-Reference inputs (git-ignored, not redistributable): sbr.zip (eSBR, SAMPLE_REFERENCE), 2014_BMW_i3.zip (visual donor).
+**Driving physics are dialed in and tested in-game:**
+- **Powertrain:** 125 kW / 250 Nm rear electric motor, 9.665:1 single-speed reduction, 150 km/h top speed limiter, 37.9 kWh usable battery, and BeamNG 0.40 one-pedal regen (~50 kW peak).
+- **Chassis & Suspension:** 1,270 kg DIN unladen weight, 48/52 weight split, crash-capable CFRP/aluminum structure, factory camber/toe alignment, front-biased sway bars, and 155/70R19 tires (~0.83 g cornering).
+- **Electronics & Steering:** DSC / ARB traction control with Comfort, DTC, and DSC Off drive modes, AVAS pedestrian warning, speed-sensitive EPS, and clean FFB.
+
+**Next**
+- Opening coach doors (no B-pillar), frunk hood, and tailgate
+- Working lights & emissive materials
+- Digital instrument cluster & center display
+- Motor whine & door/latch audio
+- BMW paint presets, exterior details, and `i3s` variant
+
+## Quick Start
+
+### 1. One-time setup
+```bash
+python3 -m venv .venv
+.venv/bin/pip install numpy scipy trimesh pycollada pillow
+```
+
+### 2. Build & validate
+```bash
+sh tools/build.sh
+sh tools/validate.sh
+```
+This generates all JBeam files, runs the offline drop/crash physics checks, and packages `build/bmwi3_test.zip`.
+
+*(To include the optional console telemetry logger `bmwi3_debug.lua`, run `BMWI3_DEBUG_LUA=1 sh tools/build.sh`.)*
+
+### 3. Install in BeamNG
+Copy `build/bmwi3_test.zip` into your BeamNG `mods/` folder, replacing the previous zip on each build.
