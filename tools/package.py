@@ -15,10 +15,11 @@ if os.path.isdir(ART):
             if fn.endswith(('.dae', '.json', '.dds', '.png', '.jpg')):
                 art_files.append(os.path.join(root_dir, fn))
 lua_files = []
+include_debug = os.environ.get('BMWI3_DEBUG_LUA') == '1'
 if os.path.isdir(LUA):
     for root_dir, dirs_, fnames in os.walk(LUA):
         for fn in fnames:
-            if fn.endswith('.lua'):
+            if fn.endswith('.lua') and (include_debug or fn != 'bmwi3_debug.lua'):
                 lua_files.append(os.path.join(root_dir, fn))
 with zipfile.ZipFile(ZIP, 'w', zipfile.ZIP_DEFLATED) as z:
     for f in files: z.write(f, f'vehicles/bmwi3/{os.path.basename(f)}')

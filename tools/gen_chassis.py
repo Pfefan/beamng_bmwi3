@@ -94,6 +94,7 @@ def main():
     w('        ["bmwi3_engine","bmwi3_motor_R","Rear Electric Motor",{"coreSlot":true}],')
     w('        ["bmwi3_battery","bmwi3_battery_120","Battery Pack",{"coreSlot":true}],')
     w('        ["bmwi3_interior","bmwi3_interior","Interior (dashboard, steering column)",{"coreSlot":true}],')
+    w('        ["bmwi3_DSE","bmwi3_DSE","Driving & Safety Electronics (DSC / ARB / Drive Modes)"],')
     w('        ["bmwi3_body","bmwi3_body","Body (flexbody mesh)",{"coreSlot":true}],')
     w('        ["bmwi3_interior_mesh","bmwi3_interior_mesh","Interior Mesh",{"coreSlot":true}],')
     w('    ],')

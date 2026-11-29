@@ -20,7 +20,7 @@ import numpy as np
 
 # zone -> beamSpring [N/m], beamDamp [Ns/m], beamDeform [N], node weight before mass balancing [kg]
 ZONES = {
-    'skin':  dict(spring=0.7e6, damp=60,  deform=5000,  weight=1.3),
+    'skin':  dict(spring=0.7e6, damp=60,  deform=5000,  weight=1.5),
     'crush': dict(spring=2.2e6, damp=120, deform=19000, weight=3.0),
     'side':  dict(spring=2.2e6, damp=110, deform=22000, weight=3.5),
     'sill':  dict(spring=3.0e6, damp=130, deform=30000, weight=5.0),

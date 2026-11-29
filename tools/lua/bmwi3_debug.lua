@@ -10,6 +10,44 @@ local initialized = false
 local summaryTimer = 0
 local anomTimer = 0
 local beamEventCount = 0
+local ffbBuf = {t = 0, n = 0, ffb = {}, dL = {}, dR = {}, flS = {}, frS = {}, spdSum = 0, strSum = 0}
+
+local function resetFfbBuf()
+  ffbBuf = {t = 0, n = 0, ffb = {}, dL = {}, dR = {}, flS = {}, frS = {}, spdSum = 0, strSum = 0}
+end
+
+local function pairKey(a, b)
+  return a < b and (a .. ":" .. b) or (b .. ":" .. a)
+end
+
+local function beamLenMm(nameA, nameB)
+  local a, b = nodeByName[nameA], nodeByName[nameB]
+  if not a or not b then return 0 end
+  local cid = beamByPair[pairKey(a, b)]
+  return cid and (obj:getBeamLength(cid) * 1000) or 0
+end
+
+local function stats1d(arr)
+  local n = #arr
+  if n < 2 then return 0, 0, 0 end
+  local sum, lo, hi = 0, arr[1], arr[1]
+  for i = 1, n do
+    local v = arr[i]
+    sum = sum + v
+    if v < lo then lo = v end
+    if v > hi then hi = v end
+  end
+  local mean = sum / n
+  local sq, zc = 0, 0
+  local prev = arr[1] - mean
+  for i = 1, n do
+    local d = arr[i] - mean
+    sq = sq + d * d
+    if i > 1 and ((prev <= 0 and d > 0) or (prev >= 0 and d < 0)) then zc = zc + 1 end
+    prev = d
+  end
+  return hi - lo, math.sqrt(sq / n), zc
+end
 
 local bench = {}
 
@@ -24,8 +62,10 @@ local function resetBench()
     peakDriveKw = 0,
     peakRegenKw = 0,
     peakTorqueNm = 0,
+    latGSmooth = 0,
     peakLatG = 0,
     rollAtPeakLatG = 0,
+    peakOnePedalG = 0,
     maxRearToe = 0,
     maxRearCamb = 0,
     maxFrontSteer = 0,
@@ -84,9 +124,9 @@ local function logSummary(tag)
   local estRange = kwhPer100 > 0.1 and (capKwh / kwhPer100 * 100) or 0
 
   log("I", "bmwi3_debug", string.format(
-    "%s dist=%.2fkm | maxSpd=%.1f(150) | pwr=%.1fkW(125) trq=%.0fNm(250) regen=%.1fkW(50) | latG=%.2fg@roll=%.1fdeg(0.80-0.84g) | maxRearToe=%.2f maxRearCamb=%.2f maxFSteer=%.1f | cons=%.1fkWh/100km(13-16) range=%.0fkm(285-310) soc=%.1f%%",
+    "%s dist=%.2fkm | maxSpd=%.1f(150) | pwr=%.1fkW(125) trq=%.0fNm(250) regen=%.1fkW(50) 1ped=%.2fg | latG=%.2fg@roll=%.1fdeg(0.80-0.84g) | maxRearToe=%.2f maxRearCamb=%.2f maxFSteer=%.1f | cons=%.1fkWh/100km(13-16) range=%.0fkm(285-310) soc=%.1f%%",
     tag or "SUMMARY", distKm, bench.maxSpeedKmh,
-    bench.peakDriveKw, bench.peakTorqueNm, bench.peakRegenKw,
+    bench.peakDriveKw, bench.peakTorqueNm, bench.peakRegenKw, bench.peakOnePedalG,
     bench.peakLatG, bench.rollAtPeakLatG,
     bench.maxRearToe, bench.maxRearCamb, bench.maxFrontSteer,
     kwhPer100, estRange, capKwh > 0 and (curKwh / capKwh * 100) or 0))
@@ -97,6 +137,7 @@ local function initData()
   beamEventCount = 0
   summaryTimer = 0
   anomTimer = 0
+  resetFfbBuf()
 
   if v and v.data and v.data.nodes then
     for cid, n in pairs(v.data.nodes) do
@@ -170,12 +211,16 @@ local function updateGFX(dt)
       if kw < -bench.peakRegenKw then bench.peakRegenKw = -kw end
     end
 
-    local latG = math.abs((sensors.gx or 0) / 9.81)
-    if spdKmh > 25 and latG > bench.peakLatG then
-      bench.peakLatG = latG
-      local up = obj:getDirectionVectorUp()
+    local alpha = math.min(1, dt / 0.4)
+    bench.latGSmooth = bench.latGSmooth + alpha * (math.abs((sensors.gx or 0) / 9.81) - bench.latGSmooth)
+    if spdKmh > 25 and bench.latGSmooth > bench.peakLatG then
+      bench.peakLatG = bench.latGSmooth
       local right = obj:getDirectionVectorRight()
       bench.rollAtPeakLatG = math.abs(math.deg(math.asin(math.max(-1, math.min(1, right.z)))))
+    end
+    if spdKmh > 15 and thr < 0.02 and brk < 0.02 then
+      local decelG = math.abs((sensors.gy or 0) / 9.81)
+      if decelG > bench.peakOnePedalG and decelG < 0.8 then bench.peakOnePedalG = decelG end
     end
 
     -- 0-60 / 0-100 km/h benchmark
@@ -254,6 +299,39 @@ local function updateGFX(dt)
           "REAR_ANOM spd=%.1f thr=%.2f | RL(toe=%.2f camb=%.2f hs=%.4f) RR(toe=%.2f camb=%.2f hs=%.4f)",
           spdKmh, thr, rlToe, rlCamb, beamRatio("rw1l", "rdiff"), rrToe, rrCamb, beamRatio("rw1r", "rdiff")))
       end
+    end
+
+    -- Low-speed FFB rattle diagnostic (0..25 km/h, 0.6s windows)
+    if spdKmh < 25 then
+      local n = ffbBuf.n + 1
+      ffbBuf.n = n
+      ffbBuf.t = ffbBuf.t + dt
+      ffbBuf.spdSum = ffbBuf.spdSum + spdKmh
+      ffbBuf.strSum = ffbBuf.strSum + (electrics.values.steering_input or 0)
+      ffbBuf.ffb[n] = (hydros and hydros.forceAtWheelNorm or 0) * 100
+      ffbBuf.dL[n] = beamLenMm("fksl", "frkl")
+      ffbBuf.dR[n] = beamLenMm("fksr", "frkr")
+      ffbBuf.flS[n] = flSteer
+      ffbBuf.frS[n] = frSteer
+      if ffbBuf.t >= 0.6 and n >= 10 then
+        local avgSpd = ffbBuf.spdSum / n
+        local avgStr = ffbBuf.strSum / n
+        local ffbP2P, ffbRms, ffbZc = stats1d(ffbBuf.ffb)
+        local dLP2P, _, _ = stats1d(ffbBuf.dL)
+        local dRP2P, _, _ = stats1d(ffbBuf.dR)
+        local flSP2P, _, _ = stats1d(ffbBuf.flS)
+        local frSP2P, _, _ = stats1d(ffbBuf.frS)
+        local ffbHz = ffbZc / (2 * ffbBuf.t)
+        local ray16Hz = 16 * ((avgSpd / 3.6) / (2 * math.pi * 0.3498))
+        if ffbP2P > 2.0 then
+          log("I", "bmwi3_debug", string.format(
+            "FFB_DIAG spd=%.1fkm/h str=%.2f | ffbP2P=%.1f%% rms=%.1f%% ffbHz=%.1fHz (16ray=%.1fHz) | hydroP2P=(L:%.2fmm R:%.2fmm) steerP2P=(L:%.2fdeg R:%.2fdeg)",
+            avgSpd, avgStr, ffbP2P, ffbRms, ffbHz, ray16Hz, dLP2P, dRP2P, flSP2P, frSP2P))
+        end
+        resetFfbBuf()
+      end
+    elseif ffbBuf.n > 0 then
+      resetFfbBuf()
     end
 
     summaryTimer = summaryTimer + dt

@@ -10,7 +10,7 @@ from bmwi3_structure import NODES as BODY_NODES, anchors
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 CG_Z_TARGET = 0.55
 STEER_SIGN = -1
-FFB_COEF = 4.0
+FFB_COEF = 10.0  # scales with 5 MN/m hydro spring (BeamNG FFB reads hydro displacement F/k)
 G = 9.81
 V = lambda *a: np.array(a, float)
 
@@ -19,7 +19,9 @@ NW = dict(ax=4.0, kb=5.0, ku=4.0, ks=3.0, kc=4.0, mount=3.0, tower=8.0, sb=5.0)
 KS_KN, KS_ARM, KS_ANCH = 5.0e6, 5.0e6, 3.5e6
 ANCHOR_DEFORM = 45000
 DAMP_FAST, DAMP_REBOUND, DAMP_REBOUND_FAST, DAMP_VSPLIT, DAMP_CUTOFF_HZ = 0.59, 1.87, 0.87, 0.08, 500
-SWAYBAR_SPRING_F, SWAYBAR_SPRING_R, SWAYBAR_LEVER, SWAYBAR_NODE_KG = 2699, 2843, 0.185, 2.5
+SWAYBAR_SPRING_F, SWAYBAR_SPRING_R, SWAYBAR_LEVER, SWAYBAR_NODE_KG = 3762, 1430, 0.185, 2.5
+STATIC_CAMBER_F, STATIC_CAMBER_R = -0.5, -1.6
+STATIC_TOE_IN_F, STATIC_TOE_IN_R = 0.08, 0.13  # deg per wheel (+0.16 F / +0.26 R total toe-in)
 
 KN = ['ax_in', 'ax_out', 'kb', 'ku', 'ks', 'kc']
 SUSPENSION_VARIANTS = [('', 'split'), ('_lumped', 'lumped')]
@@ -40,11 +42,15 @@ def design(axle, ks_dy=0.140):
     y0 = Y_F if F else Y_R
     hx = (TRACK_F if F else TRACK_R) / 2
     hw = 0.08
+    # Spawn hub axis purely horizontal so .dae wheel flexbodies bind coaxially (zero spin wobble);
+    # factory static camber & toe-in are applied post-spawn via beamPrecompression on arms/links.
+    ax_dir = V(1.0, 0.0, 0.0)
+    ax_c = V(hx, y0, HUB_Z)
     return dict(
         F=F, y0=y0, hx=hx,
-        ax_in=V(hx - hw, y0, HUB_Z),
-        ax_out=V(hx + hw, y0, HUB_Z),
-        ax_c=V(hx, y0, HUB_Z),
+        ax_in=ax_c - hw * ax_dir,
+        ax_out=ax_c + hw * ax_dir,
+        ax_c=ax_c,
         kb=V(hx - 0.050, y0 - (0.010 if F else 0.0), HUB_Z - 0.200),
         ku=V(hx - 0.110, y0 + (0.035 if F else 0.0), HUB_Z + 0.200),
         ks=V(hx - 0.065, y0 + ks_dy, HUB_Z - 0.060),
@@ -57,6 +63,24 @@ def design(axle, ks_dy=0.140):
         st=V(0.50, y0, GROUND_Z + 0.92),
         rk=V(0.20, y0 + 0.140, HUB_Z - 0.080),
     )
+
+def alignment_precomp(d):
+    """Exact beamPrecompression ratios to pull a straight-spawned knuckle to factory camber & toe-in."""
+    F = d['F']
+    camb = math.radians(STATIC_CAMBER_F if F else STATIC_CAMBER_R)
+    toe = math.radians(STATIC_TOE_IN_F if F else STATIC_TOE_IN_R)
+    R = Rot.from_rotvec(V(0.0, 0.0, toe)) * Rot.from_rotvec(V(0.0, camb, 0.0))
+    piv = d['kb']
+    rot = lambda k: R.apply(d[k] - piv) + piv
+    ku, ks, kc = rot('ku'), rot('ks'), rot('kc')
+    pc = {
+        'muf': float(np.linalg.norm(ku - d['muf']) / np.linalg.norm(d['ku'] - d['muf'])),
+        'mur': float(np.linalg.norm(ku - d['mur']) / np.linalg.norm(d['ku'] - d['mur'])),
+        'rk':  float(np.linalg.norm(ks - d['rk'])  / np.linalg.norm(d['ks'] - d['rk'])),
+    }
+    if not F:
+        pc['rkf'] = float(np.linalg.norm(kc - d['rkf']) / np.linalg.norm(d['kc'] - d['rkf']))
+    return pc
 
 def solve_knuckle(d, dz, rk=None):
     rk = d['rk'] if rk is None else rk
@@ -100,11 +124,15 @@ def sweep(d, dzs=(-0.08, -0.04, 0.0, 0.04, 0.08)):
     return out
 
 def optimise_rk(d):
+    ax0 = d['ax_out'] - d['ax_in']
+    toe0 = math.degrees(math.atan2(ax0[1], ax0[0]))
     def f(p):
         dd = dict(d, rk=V(*p))
-        t = [math.degrees(math.atan2((solve_knuckle(dd, dz)[0]['ax_out'] - solve_knuckle(dd, dz)[0]['ax_in'])[1],
-                                     (solve_knuckle(dd, dz)[0]['ax_out'] - solve_knuckle(dd, dz)[0]['ax_in'])[0]))
-             for dz in (-0.08, -0.04, 0.04, 0.08)]
+        t = []
+        for dz in (-0.08, -0.04, 0.04, 0.08):
+            P = solve_knuckle(dd, dz)[0]
+            ax = P['ax_out'] - P['ax_in']
+            t.append(math.degrees(math.atan2(ax[1], ax[0])) - toe0)
         return float(np.sum(np.square(t)))
     ky = d['ks'][1]
     bnds = [(0.10, 0.35), (ky - 0.08, ky + 0.08), (HUB_Z - 0.22, HUB_Z + 0.05)]
@@ -183,7 +211,7 @@ def build_axle(axle):
     cw = 2 * zeta * math.sqrt(kw * sprung)
     ks_s, cs_s = kw / MRa ** 2, cw / MRa ** 2
     pre = (sprung * G / MRa) / ks_s
-    d.update(MR=MRa, kw=kw, cw=cw, k_spring=ks_s, c_spring=cs_s, preload_range=pre, sprung=sprung, unsprung=unsprung, bump_obj=bump, sweep=k)
+    d.update(MR=MRa, kw=kw, cw=cw, k_spring=ks_s, c_spring=cs_s, preload_range=pre, sprung=sprung, unsprung=unsprung, bump_obj=bump, sweep=k, align_pc=alignment_precomp(d))
 
     if F:
         f = brentq(lambda x: -steer_geometry(d, x)[0] - TARGET_OUTER, 0.001, 0.25)
@@ -290,6 +318,16 @@ def emit_suspension(w, d, axle, PN, WN, nodes, beams, names, damper):
         'arm':     (KS_ARM, 250, 80000, 'FLT_MAX', 500),
         'anchor':  (KS_ANCH, 100, ANCHOR_DEFORM, 'FLT_MAX', None),
     }
+    align_pc = d['align_pc']
+    pc_map = {}
+    for s_ in ('l', 'r'):
+        N = names[s_]
+        pc_map[tuple(sorted((N['ku'], N['muf'])))] = align_pc['muf']
+        pc_map[tuple(sorted((N['ku'], N['mur'])))] = align_pc['mur']
+        if not F:
+            pc_map[tuple(sorted((N['ks'], N['rk'])))] = align_pc['rk']
+            pc_map[tuple(sorted((N['kc'], N['rkf'])))] = align_pc['rkf']
+
     for kind in ('knuckle', 'arm', 'anchor'):
         sp, dp, de, st, cutoff = sec[kind]
         extra_opt = f',"dampCutoffHz":{cutoff}' if cutoff else ''
@@ -300,8 +338,21 @@ def emit_suspension(w, d, axle, PN, WN, nodes, beams, names, damper):
             key = tuple(sorted((a, b)))
             if key in seen: continue
             seen.add(key)
-            w(f'        ["{a}","{b}"],')
+            if kind == 'arm' and key in pc_map:
+                w(f'        ["{a}","{b}",{{"beamPrecompression":{pc_map[key]:.5f},"beamPrecompressionTime":0.5}}],')
+            else:
+                w(f'        ["{a}","{b}"],')
     w('        {"dampCutoffHz":""},')
+    if F:
+        # Steering damper (matches SBR pattern) to eliminate low-speed FFB chatter/rattle.
+        w('        {"beamPrecompression":1,"beamType":"|BOUNDED","beamLongBound":1.0,"beamShortBound":1.0},')
+        w('        {"beamSpring":0,"beamDamp":20,"beamDeform":16800,"beamStrength":42000},')
+        w('        {"beamLimitSpring":0,"beamLimitDamp":0},')
+        for s_ in ('l', 'r'):
+            N = names[s_]
+            for a, b in ((N['ks'], N['mlf']), (N['ks'], N['mlr']), (N['kc'], N['mlf']), (N['kc'], N['mlr'])):
+                w(f'        ["{a}","{b}",{{"beamDampVelocitySplit":0.1,"beamDampFast":400,"dampCutoffHz":500}}],')
+        w('        ' + base)
     c = d['c_spring']
     lumped = damper == 'lumped'
     w(f'        {{"beamSpring":{int(round(d["k_spring"]))},"beamDamp":{int(round(c)) if lumped else 0},"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX","precompressionRange":{d["preload_range"]:.4f},"beamPrecompressionTime":0}},')
@@ -346,8 +397,8 @@ def emit_suspension(w, d, axle, PN, WN, nodes, beams, names, damper):
         f_ = d['steer_factor'] * STEER_SIGN
         w('    "hydros":[')
         w('        ["id1:","id2:"],')
-        w('        {"beamPrecompression":1.0,"beamType":"|NORMAL","beamLongBound":1,"beamShortBound":1},')
-        w('        {"beamSpring":2001000,"beamDamp":25,"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX"},')
+        w(f'        {{"beamPrecompression":{align_pc["rk"]:.5f},"beamType":"|NORMAL","beamLongBound":1,"beamShortBound":1}},')
+        w('        {"beamSpring":5001000,"beamDamp":60,"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX"},')
         w(f'        ["{names["l"]["ks"]}","{names["l"]["rk"]}",{{"factor":{-f_:.5f},"steeringWheelLock":{d["wheel_lock"]},"inRate":1.25,"outRate":1.25}}],')
         w(f'        ["{names["r"]["ks"]}","{names["r"]["rk"]}",{{"factor":{f_:.5f},"steeringWheelLock":{d["wheel_lock"]},"inRate":1.25,"outRate":1.25}}],')
         w('    ],')
@@ -363,7 +414,7 @@ def emit_wheeldata(w, d, axle, WN, names, v):
     label = f" ({v['label']})" if v['label'] else ''
     robust = v['tire'] == 'robust'
     psi = 33 if F else 41
-    side_k = int(round(psi * 950))
+    side_k = int(round(psi * 400))
     w(f'"{WN}": {{')
     w(f'    "information":{{"authors":"bmwi3 project","name":"BMW i3 {"front" if F else "rear"} hubs/tires/brakes{label}","value":0}},')
     w(f'    "slotType":"bmwi3_wheeldata_{axle}",')
@@ -371,23 +422,23 @@ def emit_wheeldata(w, d, axle, WN, names, v):
     w('        ["name","hubGroup","group","node1:","node2:","nodeS","nodeArm:","wheelDir"],')
     W = lambda s: w('        ' + s)
     W('{"hasTire":true,"disableMeshBreaking":false,"disableHubMeshBreaking":false},')
-    W(f'{{"radius":{TIRE_R:.4f},"tireWidth":0.155,"hubRadius":{RIM_R:.4f},"hubWidth":0.160,"wheelOffset":0,"numRays":{12 if robust else 16}}},')
-    W('{"hubTreadBeamSpring":901000,"hubTreadBeamDamp":10,"hubPeripheryBeamSpring":901000,"hubPeripheryBeamDamp":10},')
-    W('{"hubSideBeamSpring":1101000,"hubSideBeamDamp":10,"hubBeamDeform":40000,"hubBeamStrength":78000},')
+    W(f'{{"radius":{TIRE_R:.4f},"tireWidth":0.155,"hubRadius":{RIM_R:.4f},"hubWidth":0.127,"wheelOffset":0,"numRays":{12 if robust else 20}}},')
+    W('{"hubTreadBeamSpring":651000,"hubTreadBeamDamp":10,"hubPeripheryBeamSpring":651000,"hubPeripheryBeamDamp":10},')
+    W('{"hubSideBeamSpring":701000,"hubSideBeamDamp":10,"hubBeamDeform":40000,"hubBeamStrength":78000},')
     W(f'{{"hubWeight":{WHEEL_HUB_KG},"tireWeight":{WHEEL_TIRE_KG},"hubNodeMaterial":"|NM_METAL","hubFrictionCoef":0.5}},')
     reinf = 'false' if robust else 'true'
     W(f'{{"enableTireReinfBeams":false,"enableTireLbeams":true,"enableTireSideReinfBeams":false,"enableTreadReinfBeams":{reinf},"enableTirePeripheryReinfBeams":{reinf}}},')
-    W(f'{{"wheelSideBeamSpring":{side_k},"wheelSideBeamDamp":25,"wheelSideBeamSpringExpansion":421000,"wheelSideBeamDampExpansion":35}},')
-    W('{"wheelSideTransitionZone":0.09,"wheelSideBeamPrecompression":0.985},')
-    W('{"wheelReinfBeamSpring":31000,"wheelReinfBeamDamp":190,"wheelReinfBeamDampCutoffHz":500,"wheelReinfBeamPrecompression":0.98},')
-    W('{"wheelTreadBeamSpring":60000,"wheelTreadBeamDamp":75,"wheelTreadBeamDampCutoffHz":500,"wheelTreadBeamPrecompression":0.98},')
-    W('{"wheelTreadReinfBeamSpring":151000,"wheelTreadReinfBeamDamp":60,"wheelTreadReinfBeamDampCutoffHz":500,"wheelTreadReinfBeamPrecompression":0.98},')
-    W('{"wheelPeripheryBeamSpring":50000,"wheelPeripheryBeamDamp":35,"wheelPeripheryBeamDampCutoffHz":500,"wheelPeripheryBeamPrecompression":0.98},')
-    W('{"wheelPeripheryReinfBeamSpring":121000,"wheelPeripheryReinfBeamDamp":35,"wheelPeripheryReinfBeamDampCutoffHz":500,"wheelPeripheryReinfBeamPrecompression":0.98},')
+    W(f'{{"wheelSideBeamSpring":{side_k},"wheelSideBeamDamp":40,"wheelSideBeamSpringExpansion":301000,"wheelSideBeamDampExpansion":35}},')
+    W('{"wheelSideTransitionZone":0.12,"wheelSideBeamPrecompression":0.97},')
+    W('{"wheelReinfBeamSpring":25000,"wheelReinfBeamDamp":150,"wheelReinfBeamDampCutoffHz":500,"wheelReinfBeamPrecompression":0.98},')
+    W('{"wheelTreadBeamSpring":48000,"wheelTreadBeamDamp":60,"wheelTreadBeamDampCutoffHz":500,"wheelTreadBeamPrecompression":0.98},')
+    W('{"wheelTreadReinfBeamSpring":111000,"wheelTreadReinfBeamDamp":50,"wheelTreadReinfBeamDampCutoffHz":500,"wheelTreadReinfBeamPrecompression":0.98},')
+    W('{"wheelPeripheryBeamSpring":40000,"wheelPeripheryBeamDamp":30,"wheelPeripheryBeamDampCutoffHz":500,"wheelPeripheryBeamPrecompression":0.98},')
+    W('{"wheelPeripheryReinfBeamSpring":91000,"wheelPeripheryReinfBeamDamp":30,"wheelPeripheryReinfBeamDampCutoffHz":500,"wheelPeripheryReinfBeamPrecompression":0.98},')
     W(f'{{"nodeMaterial":"|NM_RUBBER","triangleCollision":false,"pressurePSI":{psi},"dragCoef":5}},')
-    W('{"frictionCoef":1.0,"slidingFrictionCoef":1.0,"stribeckVelMult":1.2,"treadCoef":0.7,"noLoadCoef":1.40,"loadSensitivitySlope":0.00016,"fullLoadCoef":0.50,"softnessCoef":0.7},')
+    W('{"frictionCoef":1.0,"slidingFrictionCoef":1.0,"stribeckVelMult":1.2,"treadCoef":0.7,"noLoadCoef":1.35,"loadSensitivitySlope":0.000165,"fullLoadCoef":0.48,"softnessCoef":0.7},')
     W('{"wheelSideBeamDeform":22000,"wheelSideBeamStrength":28000,"wheelTreadBeamDeform":14000,"wheelTreadBeamStrength":18000,"wheelPeripheryBeamDeform":55000,"wheelPeripheryBeamStrength":55000},')
-    bt = 1500 if F else 800
+    bt = 2450 if F else 1300
     bt_type = '"vented-disc"' if F else '"disc"'
     bt_vent = 1.0 if F else 0.5
     if v['brakes']:

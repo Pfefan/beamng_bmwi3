@@ -34,10 +34,11 @@ if ! ls "$ART"/*.jpg >/dev/null 2>&1; then
 fi
 
 rm -rf "$O"; mkdir -p "$O"
-J="$O/bmwi3_chassis.jbeam $O/bmwi3_suspension_F.jbeam $O/bmwi3_suspension_R.jbeam $O/bmwi3_drivetrain.jbeam $O/bmwi3_interior.jbeam $O/bmwi3_body.jbeam"
+J="$O/bmwi3_chassis.jbeam $O/bmwi3_suspension_F.jbeam $O/bmwi3_suspension_R.jbeam $O/bmwi3_drivetrain.jbeam $O/bmwi3_interior.jbeam $O/bmwi3_dse.jbeam $O/bmwi3_body.jbeam"
 python3 gen_suspension.py "$O" > "$O/kinematics_report.txt"
 python3 gen_drivetrain.py "$O" > "$O/drivetrain_report.txt"
 python3 gen_interior.py "$O" > "$O/interior_report.txt"
+python3 gen_dse.py "$O" > "$O/dse_report.txt"
 python3 gen_chassis.py "$O/bmwi3_chassis.jbeam"
 python3 gen_body.py "$O" > "$O/body_report.txt"
 python3 gen_materials.py "$O" > "$O/materials_report.txt"

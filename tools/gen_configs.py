@@ -15,6 +15,7 @@ BASE = {
     "bmwi3_halfshafts_R": "bmwi3_halfshafts_R",
     "bmwi3_battery": "bmwi3_battery_120",
     "bmwi3_interior": "bmwi3_interior",
+    "bmwi3_DSE": "bmwi3_DSE",
     "bmwi3_body": "bmwi3_body",
     "bmwi3_interior_mesh": "bmwi3_interior_mesh",
 }
