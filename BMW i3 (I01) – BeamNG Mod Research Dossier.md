@@ -6,6 +6,8 @@
 
 **Update, second pass (1 Nov 2026):** I fetched BMW's official Media Information 11/2018 for the 120Ah cars (S26) and BMW's 2020 i3/i3s brochure (S27). They now override earlier numbers wherever they differ, notably: i3s length 4006 mm, height 1590 mm, track 1592/1578 mm, turning circle 10.31 m; unladen axle split 48/52 (i3) and 47/53 (i3s); i3s peak power at 7000 rpm (not 4800); base-car tires 155/70R19 on both axles; six paint colors with codes; four interior designs. Spring rates, anti-roll bars and alignment are still **unverified** – BMW does not publish them.
 
+**Update, third pass (29 Nov 2026):** OEM parts data (S29–S31) confirmed the rear brake rotor is **280 × 10 mm solid** (BMW `#34216861013`) and confirmed single-piston caliper diameters (**54 mm front** `#34116860269`, **34 mm rear EPB** `#34216860005`). Added 2013 Euro NCAP crash results (**4 stars**, 86% adult / 81% child; corrected from a 5-star misreport in Pass 3) and noted aftermarket ARB listings (**27/16 mm** base vs Report A's 25/19 mm). Alignment, spring/damper rates, CG height, wheel weights, and instrumented skidpad/braking/regen curves remain publicly unverified.
+
 ## One-page summary (2019 i3 120Ah / i3s 120Ah)
 
 | Parameter | i3 120Ah | i3s 120Ah | Unit | Source/Confidence |
@@ -73,7 +75,7 @@ Production ended July 2022 (S10-adjacent news item, ArenaEV, Medium). **Recommen
 
 **Construction (BMW LifeDrive):** passenger cell ('Life module') is carbon-fibre-reinforced plastic (CFRP); the 'Drive module' is essentially all aluminium and carries battery, motor, suspension, and the crash structure; outer skin is injection-molded thermoplastic panels; modules are bolted and bonded; instrument-panel carrier is magnesium (S6, S20 – High/Medium). The CFRP cell's stiffness is why no B-pillar is needed; the doors are opposing 'coach' doors with the rear doors hinged at the back (S6, S20).
 
-**Crash-behavior implications for modeling (engineering inference – Low):** the aluminium Drive module is where energy is absorbed (BMW describes defined crash zones there), so front/rear rails and the motor/battery frame should crumple progressively. The CFRP cell should be very stiff and, when overloaded, fail by cracking/delaminating rather than bending. Thermoplastic skin panels should flex and spring back under light loads and pop off/crack under heavy ones. The battery floor should be the stiffest, lowest mass in the model.
+**Crash-behavior implications for modeling (Euro NCAP 2013 + engineering inference):** In 2013 Euro NCAP testing, the i3 earned **4 out of 5 stars** (86% adult, 81% child, 57% pedestrian, 55% safety assist — docked primarily for pedestrian bonnet-edge/A-pillar stiffness, rear seatbelt reminder, and weak chest protection in the severe side-pole test, while scoring maximum points in the side-barrier impact and strong frontal-offset stability). The aluminium Drive module is where energy is absorbed (BMW describes defined crash zones there), so front/rear rails and the motor/battery frame should crumple progressively. The CFRP cell should be very stiff and, when overloaded, fail by cracking/delaminating rather than bending. Thermoplastic skin panels should flex and spring back under light loads and pop off/crack under heavy ones. The battery floor should be the stiffest, lowest mass in the model.
 
 ## 2. Powertrain (electric)
 
@@ -161,16 +163,16 @@ Production ended July 2022 (S10-adjacent news item, ArenaEV, Medium). **Recommen
 | i3s sport suspension | 10 mm lower, tighter springs and dampers, stiffer front stabiliser, own steering torque map; wide arch trims | mm | S27, S28 – High (qualitative only) |
 | Spring rates (starting estimate) | Front \~21, rear \~39 N/mm at the spring, from official 48/52 unladen axle load (1345 kg), unsprung 32/40 kg per corner, 1.3/1.5 Hz ride frequency, motion ratios 0.96/0.84. i3s: add roughly 10–15%. Report A: 20/41.5 (45/55 split); Report B: 30/25 | N/mm | **Low** – no published figure; motion ratios and unsprung masses unverified |
 | Damper curves | Not found. Generic start: rebound about 3× compression at high piston speed | – | Low |
-| Anti-roll bar diameter | Report A: front 25 mm (i3) / 28 mm (i3s), rear 19 / 20 mm, citing aftermarket parts catalogues. Report B: none. Not verified | mm | Low–Medium |
+| Anti-roll bar diameter | **Conflict:** aftermarket catalogues list **27 mm front / ~16 mm rear** (i3) and **28 mm front / ~18 mm rear** (i3s, S33); Report A lists 25 / 19 mm (i3) and 28 / 20 mm (i3s). Front-biased 27/16 mm is more typical for RWD understeer balance, but OEM part diameters still need direct ETK check | mm | Low–Medium |
 | Alignment (factory) | Report A: front camber −0.50° ±0.50, caster +5.5°, toe +0.18° (tie-rod adjustable); rear camber −1.67° ±0.15, toe +0.28°, rear adjustable by eccentrics. Report B (estimates): caster \~+7°, toe \~0°, rear non-adjustable. **Conflict** | deg | Low–Medium – confirm with BMW workshop data |
 | Steering | Electric power steering, ratio 14:1 for both cars; Sport mode makes it heavier, Eco/Comfort lighter | – | S26, S27, S28 – High |
 | Turns lock-to-lock | \~2.5 (Report A) vs \~2.7 (Report B estimate). Geometry check: 9.86 m circle on a 2.57 m wheelbase needs \~32° outer-wheel lock; 14:1 gives 2.5 turns for ±32° | turns | Low–Medium |
 | Turning circle | 9.86 (i3) / 10.31 (i3s) curb-to-curb | m | S26 – High |
-| Brakes (BMW) | BMW's sheet says 'vented discs front/rear'. Catalogues (S21) list the rear disc as 280 × 10 mm solid – conflict, solid fits the 10 mm thickness | – | S26 – High / S21 – Medium |
+| Brakes (BMW) | **Resolved:** BMW part `#34216861013` (S31) and Brembo catalogue (S21) confirm the rear disc is **280 × 10 mm solid** (single-piece), overriding the 'vented front/rear' wording on BMW's summary sheet | – | S21, S31 – Medium/High |
 | Front brake | 280 × 20 mm internally vented (min. 18.4 mm) | mm | S21 – Medium/High |
-| Rear brake | 280 × 10 mm (min. 8.4 mm) | mm | S21 – Medium/High |
+| Rear brake | 280 × 10 mm solid (min. 8.4 mm; BMW `#34216861013`) | mm | S21, S31 – Medium/High |
 | Brake pads | Front 131 × 53–65 × 14 mm; rear 123 × 46–48 × 16 mm | mm | S21 – Medium/High |
-| Caliper piston diameter | Single-piston floating calipers; 54 mm front / 34 mm rear (Report A only) | mm | Low |
+| Caliper piston diameter | Single-piston floating calipers: **54.0 mm front** (BMW `#34116860269`, S29) / **34.0 mm rear EPB** (BMW `#34216860005`, S30) | mm | S29, S30 – Medium |
 | ABS / DSC thresholds | Not found | – | Gap |
 | Standard wheels / tires, i3 | 5J×19 ET43 with 155/70R19 84Q on both axles (BMW 11/2018). Optional mixed 19-inch wheels: 5J ET43 front, 5.5J×19 ET53 rear with 175/60R19 86Q | in / mm | S26, S22, S23 – High |
 | 20-inch, i3 (option) | Front 5J×20 ET43 with 155/60R20 80Q; rear 5.5J×20 ET53 with 175/55R20 (rear offset from Report A, fits the pattern) | in / mm | S22 – High/Medium |
@@ -217,7 +219,7 @@ Materials per BMW: kenaf fibre, almost 100% recycled polyester cloth, FSC-certif
 
 | Item | Finding | Source/Confidence |
 | --- | --- | --- |
-| AVAS | BMW's 'Audible Pedestrian Protection' operates up to 30 km/h, turbine-like tone; originally optional with a defeat button | S17 (InsideEVs, dpa) – Medium |
+| AVAS | BMW's 'Audible Pedestrian Protection' rises in pitch with speed and operates up to ~30–32 km/h (~20 mph); originally optional with a defeat button | S17, S34 – Medium |
 | Description | A BMW spokesperson likened the standard i3 sound to a sci-fi starship turbine | S17 – Medium |
 | Regulations | EU: sound from start to \~20 km/h and in reverse; US FMVSS 141: below \~30 km/h (18.6 mph), all new EVs from Sept 2020 | S17, Siemens white paper – Medium |
 | Motor whine pitch vs speed | **No measured data found** – use recordings (below) | Gap |
@@ -264,9 +266,9 @@ The `defaultRegen`/`brakeRegenCoef` keys come from the doc example (S15). The to
 
 ## 10. Gaps and uncertainties
 
-- **Still not verified:** spring and damper rates, motion ratios, anti-roll bar sizes, alignment angles, caliper piston sizes, ABS/DSC thresholds, wheel weights, tire grip, the exact shape of the torque/power curves above their peaks (BMW publishes charts; I could only read the labels), max motor rpm, regen map and creep behavior, centre-of-gravity height, roll centers, chassis stiffness, 12 V system, cluster size/fonts/colors, and all sound data.
-- **Conflicts that remain:** rear brake disc solid (catalogues) vs vented (BMW sheet); rear track 1576 vs 1577 mm and i3s 1578 vs 1570 mm between BMW documents; i3 motor code IB1P25B vs IB1P23M0; alignment values (A vs B); wheel weights (A vs B); creep in D; 94Ah gross energy 33.2 vs 33.77 kWh; peak-power speed 4775 rpm (chart) vs 4800 rpm (table) for the i3.
-- **Resolved by BMW's own sheet:** weight distribution (48/52, 47/53), steering ratio (14:1), 0–60 mph/km/h, i3s dimensions, i3s peak power at 7000 rpm, base tires on both axles, WLTP vs NEDC-equivalent range, paint and interior lists.
+- **Still not verified:** spring and damper rates, motion ratios, exact OEM anti-roll bar diameters (27/16 vs 25/19 mm), alignment angles, ABS/DSC thresholds, wheel weights, tire grip, the exact shape of the torque/power curves above their peaks (BMW publishes charts; I could only read the labels), max motor rpm, regen map and creep behavior, centre-of-gravity height, roll centers, chassis stiffness, 12 V system, cluster size/fonts/colors, pre-LCI vs LCI lamp element mapping, and all sound/gear-mesh data.
+- **Conflicts that remain:** anti-roll bar diameters (27/16 mm aftermarket vs 25/19 mm Report A); rear track 1576 vs 1577 mm and i3s 1578 vs 1570 mm between BMW documents; i3 motor code IB1P25B vs IB1P23M0; alignment values (A vs B); wheel weights (A vs B); creep in D; 94Ah gross energy 33.2 vs 33.77 kWh; peak-power speed 4775 rpm (chart) vs 4800 rpm (table) for the i3.
+- **Resolved by Pass 2 & Pass 3:** weight distribution (48/52, 47/53), steering ratio (14:1), 0–60 mph/km/h, i3s dimensions, i3s peak power at 7000 rpm, base tires on both axles, WLTP vs NEDC-equivalent range, paint and interior lists, **rear brake disc confirmed 280 × 10 mm solid (`#34216861013`), caliper piston sizes confirmed 54 / 34 mm (`#34116860269` / `#34216860005`), and 2013 Euro NCAP 4-star breakdown**.
 - **Estimating missing values:** use the spring-rate start in section 4 and refine with corner weights and a bounce test; damper at \~0.3–0.4 critical; calibrate regen from road tests; calibrate acceleration against 7.3 / 6.9 s (0–100 km/h) and 5.1 / 4.3 s (80–120 km/h).
 
 ## Prioritized checklist (what you still need to gather)
@@ -315,4 +317,12 @@ Added 1 Nov 2026:
 - S26: BMW Media Information 11/2018, technical specifications i3 / i3s 120Ah (with torque/power charts) – press.bmwgroup.com/global/article/attachment/T0284828EN/421721/
 - S27: BMW i3 / i3s brochure, Nordic market 2020 – bmw.dk/content/dam/bmw/marketNORDICS/common/Downloads/Kataloger/BMW\_katalog\_I01.pdf
 - S28: Green Car Reports, 2018 BMW i3s first drive (7 Mar 2018) – greencarreports.com/news/1115638\_2018-bmw-i3s-first-drive-review-sportier-and-nearly-as-efficient
-- Could not be read: KOED wheel pages (bot-blocked), Puretyre pressure page (server error), the Bimmerpost alignment thread (invalid page), the BMW newsroom PDF of the same spec sheet (binary). The remaining links in your two source lists were not opened.
+Added 29 Nov 2026 (Pass 3):
+
+- S29: Skruvat.no – OEM/TRW front brake caliper spec for BMW i3 (I01), BMW `#34116860269` (54.0 mm single piston)
+- S30: Mekster.no – ABS rear EPB brake caliper spec for BMW i3 (I01), BMW `#34216860005` (34.0 mm single piston)
+- S31: UroTuning.com – Dynamic Friction rear brake rotor listing for BMW i3 (I01), BMW `#34216861013` (280 × 10 mm solid)
+- S32: Euro NCAP 2013 BMW i3 test results (4 stars: 86% adult, 81% child, 57% pedestrian, 55% safety assist; corrected from a 5-star misreport in Pass 3)
+- S33: BMWBLOG (Mar 2020) – "What is the difference between the BMW i3 and the i3s?" (ARB, lowering, tuning)
+- S34: mybmwi3.com forum – user tests of i3 AVAS sound fading out around ~20 mph (~32 km/h)
+- S35: Reddit r/BMWi3 (2014) – owner discussion of regen braking and brake-light activation

@@ -136,9 +136,7 @@ def main():
     for a, b, c in TRIANGLES:
         if (a, b, c) not in wells:
             w(f'        ["{a}","{b}","{c}"],')
-    # Session 15: the coarse fender faces span the wheel arch and cut into the tire at full bump/steer. A loaded tire
-    # pushed through those one-sided triangles and got caught behind them ("front wheel stuck inside the body").
-    # They stay as aero/drag faces but no longer collide; the arch nodes themselves still collide.
+    # Coarse fender faces span the wheel arches; keep them for aero drag without trapping a steered/bumped tire.
     w('        {"triangleType":"NONCOLLIDABLE"},')
     for a, b, c in TRIANGLES:
         if (a, b, c) in wells:
