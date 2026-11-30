@@ -30,7 +30,7 @@ import sys
 
 import numpy as np
 
-from jbeam_common import load_vehicle, number
+from jbeam_common import iter_rows, load_vehicle, number
 
 DT = 1 / 2000
 GRAVITY = 9.81
@@ -120,6 +120,7 @@ class State:
         self.rest = net.rest0.copy()
         self.deform = net.deform0.copy()
         self.alive = np.ones(len(net.a), bool)
+        self.beam_plastic = np.zeros(len(net.a), float)
         self.plastic_work = 0.0
 
 
@@ -139,7 +140,11 @@ def beam_forces(net, s):
                                  np.minimum(s.rest[crush], MIN_LENGTH_RATIO * net.length0[crush]))
     new_rest[stretch] = np.minimum(length[stretch] - s.deform[stretch] / net.spring[stretch],
                                    np.maximum(s.rest[stretch], net.length0[stretch] * net.expansion[stretch]))
-    s.plastic_work += float(np.sum(s.deform[crush | stretch] * np.abs(new_rest - s.rest)[crush | stretch]))
+    yielded = crush | stretch
+    if yielded.any():
+        dw = s.deform[yielded] * np.abs(new_rest[yielded] - s.rest[yielded])
+        s.beam_plastic[yielded] += dw
+        s.plastic_work += float(np.sum(dw))
     s.deform[crush] *= s.rest[crush] / new_rest[crush]
     s.rest = new_rest
     spring_force = net.spring * (length - s.rest)
@@ -229,6 +234,19 @@ def ground_height(net):
     return min(net.x0[w['nodes'], 2].mean() - w['radius'] for w in net.wheels)
 
 
+def _report_drop_diagnostics(net, s):
+    spd = np.linalg.norm(s.v, axis=1)
+    top_n = np.argsort(-spd)[:5]
+    print('  top fastest nodes:', ', '.join(f'{net.names[i]}({spd[i]:.2f}m/s,{net.mass[i]:.2f}kg)' for i in top_n))
+    if s.plastic_work > 0:
+        top_b = np.argsort(-s.beam_plastic)[:5]
+        parts = [f'{net.names[net.a[i]]}-{net.names[net.b[i]]}({s.beam_plastic[i]:.0f}J)' for i in top_b if s.beam_plastic[i] > 0]
+        print('  top yielding beams:', ', '.join(parts))
+    if not s.alive.all():
+        broken = [f'{net.names[net.a[i]]}-{net.names[net.b[i]]}' for i in np.flatnonzero(~s.alive)[:10]]
+        print('  broken beams:', ', '.join(broken))
+
+
 def run_drop(net, duration):
     s = State(net)
     ground = ground_height(net)
@@ -236,6 +254,7 @@ def run_drop(net, duration):
     for n in range(int(duration / DT)):
         loads = step(net, s, ground)
         if not np.isfinite(s.x).all():
+            _report_drop_diagnostics(net, s)
             sys.exit(f'FAIL: simulation diverged at t={n * DT:.3f} s')
         if n % 100 == 0:
             history.append((n * DT, net.centre_of_mass(s.x)[2], *loads, float(np.abs(s.v).max())))
@@ -249,8 +268,110 @@ def run_drop(net, duration):
           % (history[-1, 1], np.ptp(late[:, 1]), late[:, -1].max(), late[-1, 2:-1].sum(), total))
     print('plastic work %.0f J (must be 0: nothing may yield at rest), broken beams %d' % (s.plastic_work, (~s.alive).sum()))
     settled = np.ptp(late[:, 1]) < 0.005 and s.plastic_work == 0 and s.alive.all()
+    if not settled:
+        _report_drop_diagnostics(net, s)
     print('RESULT', 'PASS' if settled else 'FAIL')
     return settled
+
+
+def _slice_network(net, beam_mask):
+    sub = object.__new__(Network)
+    sub.names, sub.index, sub.x0, sub.mass = net.names, net.index, net.x0, net.mass
+    sub.collides, sub.friction, sub.groups, sub.wheels = net.collides, net.friction, net.groups, []
+    for attr in ('a', 'b', 'kind', 'length0', 'spring', 'damp', 'rest0', 'deform0', 'strength', 'expansion',
+                 'damp_rebound', 'damp_fast', 'damp_rebound_fast', 'velocity_split',
+                 'bound_min', 'bound_max', 'limit_spring', 'limit_damp'):
+        setattr(sub, attr, getattr(net, attr)[beam_mask])
+    return sub
+
+
+def run_closures(net, vehicle, duration=3.0):
+    """Static hinge/coupler check + 1-DOF opening/settling simulation for every advancedCouplerControl part."""
+    all_ok = True
+    found = 0
+    for pn in vehicle['chain']:
+        part = vehicle['parts'][pn]
+        couplers = [c[1]['name'] for c in part.get('controller', [])[1:]
+                    if isinstance(c, list) and c[0] == 'advancedCouplerControl' and len(c) > 1 and isinstance(c[1], dict)]
+        if not couplers:
+            continue
+        found += 1
+        c_nodes = {row[0] for row, _ in iter_rows(part, 'nodes', 4)}
+        is_c = np.array([n in c_nodes for n in net.names], bool)
+        # Hinge nodes: closure nodes joined to non-closure body nodes by a positive-spring |NORMAL beam
+        hinges = set()
+        for idx in range(len(net.a)):
+            if net.kind[idx] == NORMAL and net.spring[idx] > 0:
+                ai, bi = net.a[idx], net.b[idx]
+                if is_c[ai] != is_c[bi]:
+                    hinges.add(ai if is_c[ai] else bi)
+        if len(hinges) != 2:
+            print(f'FAIL {pn}: expected 2 hinge nodes, found {len(hinges)} ({[net.names[i] for i in sorted(hinges)]})')
+            all_ok = False
+            continue
+        h0, h1 = sorted(hinges)
+        p0, p1 = net.x0[h0], net.x0[h1]
+        u = (p1 - p0) / np.linalg.norm(p1 - p0)
+
+        cfg = part.get(couplers[0], {})
+        hdr = cfg['couplerNodes'][0]
+        row = cfg['couplerNodes'][1]
+        f1 = net.index[row[hdr.index('forceCid1')]]
+        f2 = net.index[row[hdr.index('forceCid2')]]
+        open_mag = float(cfg.get('openForceMagnitude', 0.0))
+        open_dur = float(cfg.get('openForceDuration', 0.0))
+
+        r0 = net.x0[f2] - p0
+        r_perp0 = r0 - np.dot(r0, u) * u
+        lever = float(np.linalg.norm(r_perp0))
+        f_dir0 = (net.x0[f2] - net.x0[f1]) / np.linalg.norm(net.x0[f2] - net.x0[f1])
+        torque_vec = np.cross(r_perp0, f_dir0)
+        torque_sign = 1.0 if np.dot(torque_vec, u) >= 0 else -1.0
+        torque_arm = abs(float(np.dot(torque_vec, u)))
+        if lever < 0.15 or torque_arm < 0.10:
+            print(f'FAIL {pn}: degenerate coupler open torque (lever={lever:.2f}m, arm={torque_arm:.2f}m)')
+            all_ok = False
+            continue
+
+        # Simulate closure nodes with body held rigid
+        sub = _slice_network(net, is_c[net.a] | is_c[net.b])
+        s = State(sub)
+        u_open = u * torque_sign
+        ref_perp = r_perp0 / lever
+        ref_tang = np.cross(u_open, ref_perp)
+        peak_deg = 0.0
+        final_deg = 0.0
+        diverged = False
+        steps = int(duration / DT)
+        open_steps = int(open_dur / DT)
+        for k in range(steps):
+            force = beam_forces(sub, s)
+            if k < open_steps and open_mag > 0:
+                dv = s.x[f2] - s.x[f1]
+                force[f2] += open_mag * dv / max(float(np.linalg.norm(dv)), 1e-6)
+            force[is_c, 2] -= sub.mass[is_c] * GRAVITY
+            s.v[is_c] += DT * force[is_c] / sub.mass[is_c, None]
+            s.x[is_c] += DT * s.v[is_c]
+            if not np.isfinite(s.x[is_c]).all():
+                diverged = True
+                break
+            if k % 20 == 0 or k == steps - 1:
+                rn = s.x[f2] - p0
+                rp = rn - np.dot(rn, u_open) * u_open
+                ang = math.degrees(math.atan2(float(np.dot(rp, ref_tang)), float(np.dot(rp, ref_perp))))
+                peak_deg = max(peak_deg, ang)
+                final_deg = ang
+        rebound = peak_deg - final_deg
+        broken = int((~s.alive).sum())
+        ok = (not diverged) and broken == 0 and peak_deg >= 15.0 and final_deg >= 15.0
+        status = 'PASS' if ok else 'FAIL'
+        print(f'{status} {pn:18s} hinges=({net.names[h0]},{net.names[h1]}) lever={lever:.2f}m | '
+              f'peak={peak_deg:5.1f}deg final={final_deg:5.1f}deg rebound={rebound:4.1f}deg broken={broken}')
+        if not ok:
+            all_ok = False
+    print(f'closures checked: {found}')
+    print('RESULT', 'PASS' if all_ok else 'FAIL')
+    return all_ok
 
 
 def run_crash(net, speed_kmh, side, overlap, duration):
@@ -313,7 +434,7 @@ def run_crash(net, speed_kmh, side, overlap, duration):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('scenario', choices=('drop', 'crash'))
+    parser.add_argument('scenario', choices=('drop', 'crash', 'closures'))
     parser.add_argument('files', nargs='+')
     parser.add_argument('--pc')
     parser.add_argument('--time', type=float)
@@ -323,9 +444,12 @@ def main():
     parser.add_argument('--max-restitution', type=float, help='fail above this rebound/impact speed ratio')
     parser.add_argument('--max-cell-strain', type=float, help='fail above this peak occupant-cell shortening')
     args = parser.parse_args()
-    net = Network(load_vehicle(args.files, args.pc, lambda m: sys.exit('chain error: ' + m)))
+    vehicle = load_vehicle(args.files, args.pc, lambda m: sys.exit('chain error: ' + m))
+    net = Network(vehicle)
     if args.scenario == 'drop':
         sys.exit(0 if run_drop(net, args.time or 3.0) else 1)
+    if args.scenario == 'closures':
+        sys.exit(0 if run_closures(net, vehicle, args.time or 3.0) else 1)
     result = run_crash(net, args.speed, args.side, args.overlap, args.time or 0.3)
     failed = [f'{key} {result[key]:.2f} > {limit}' for key, limit in
               (('restitution', args.max_restitution), ('cell_strain', args.max_cell_strain))

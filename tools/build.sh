@@ -50,7 +50,25 @@ for pc in "$O"/*.pc; do
     python3 validate_jbeam.py --pc "$pc" $J > "$r" || { cat "$r"; echo "config $pc FAILED"; exit 1; }
     echo "$(basename "$pc"): $(tail -1 "$r"), $(grep -c '^WARN' "$r") warnings"
 done
-# offline physics gates (not BeamNG): the car must settle at rest and must not bounce off a wall
-python3 physics_sim.py drop $J | tail -4
-python3 physics_sim.py crash --speed 50 --max-restitution 0.35 --max-cell-strain 0.05 $J | tail -7
+# offline physics gates (fail-fast: never pipe exit codes away, never package a failing build)
+run_gate() {
+    name=$1; log=$2; lines=$3; shift 3
+    if "$@" > "$log"; then
+        tail -n "$lines" "$log"
+    else
+        cat "$log" >&2
+        echo "ERROR: offline physics gate '$name' FAILED — aborting before packaging." >&2
+        exit 1
+    fi
+}
+run_gate drop "$O/sim_drop.txt" 4 python3 physics_sim.py drop $J
+run_gate closures "$O/sim_closures.txt" 12 python3 physics_sim.py closures $J
+run_gate crash "$O/sim_crash.txt" 7 python3 physics_sim.py crash --speed 50 --max-restitution 0.35 --max-cell-strain 0.05 $J
+pc_count=$(ls "$O"/*.pc 2>/dev/null | wc -l)
+if [ "$pc_count" -gt 1 ]; then
+    for pc in "$O"/*.pc; do
+        base=$(basename "$pc" .pc)
+        run_gate "drop:$base" "$O/sim_drop_$base.txt" 3 python3 physics_sim.py drop --pc "$pc" $J
+    done
+fi
 python3 package.py "$O" "$ROOT/build/bmwi3_test.zip"

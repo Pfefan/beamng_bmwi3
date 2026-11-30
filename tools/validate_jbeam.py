@@ -49,10 +49,11 @@ for pn in chain:
         if not M[n]: warn(f'node {n} has no nodeWeight')
 # ---- beams / hydros
 SK = []   # (a,b,k)
+seen_global = set()
 for pn in chain:
     p = parts[pn]
     for sec in ('beams', 'hydros'):
-        st = {}; seen = set()
+        st = {}
         for r in p.get(sec, [])[1:]:
             if isinstance(r, dict): st.update(r); continue
             a, b = r[0], r[1]; opts = dict(st)
@@ -63,8 +64,8 @@ for pn in chain:
             key = (sec, tuple(sorted((a, b))))
             # DOCS: deformGroup beams, beamSpring 0 beams and BOUNDED beams may share a node pair without a duplicate error
             dup_ok = opts.get('deformGroup') or opts.get('beamSpring', 4300000) == 0 or 'BOUNDED' in str(opts.get('beamType', ''))
-            if key in seen and not dup_ok: bad(f'{pn}.{sec}: duplicate beam {a},{b}')
-            seen.add(key)
+            if key in seen_global and not dup_ok: bad(f'{pn}.{sec}: duplicate beam {a},{b}')
+            seen_global.add(key)
             k = opts.get('beamSpring', 4300000)
             if sec == 'hydros':
                 if abs(opts.get('factor', 0)) <= 0: bad(f'hydro {a},{b} has no factor')
@@ -122,6 +123,28 @@ for pn in chain:
         # row[2], row[3], row[4] are idRef, idX, idY (node names)
         for n in r[2:5]:
             if isinstance(n, str) and n not in N: bad(f'{pn}.props: node {n} missing')
+    for r in p.get('triggers2', [])[1:]:
+        if not isinstance(r, list) or len(r) < 4: continue
+        for n in r[1:4]:
+            if isinstance(n, str) and n not in N: bad(f'{pn}.triggers2: node {n} missing')
+    for c in p.get('controller', [])[1:]:
+        if not isinstance(c, list) or c[0] != 'advancedCouplerControl' or len(c) < 2 or not isinstance(c[1], dict):
+            continue
+        cname = c[1].get('name', '')
+        cfg = p.get(cname, {})
+        if not isinstance(cfg, dict) or not cfg.get('couplerNodes'):
+            bad(f'{pn}: advancedCouplerControl "{cname}" missing couplerNodes'); continue
+        hdr = cfg['couplerNodes'][0]
+        for row in cfg['couplerNodes'][1:]:
+            if not isinstance(row, list): continue
+            for col in ('cid1', 'cid2', 'forceCid1', 'forceCid2'):
+                if col in hdr:
+                    idx = hdr.index(col)
+                    if idx < len(row) and isinstance(row[idx], str) and row[idx] not in N:
+                        bad(f'{pn}.{cname}: {col} node {row[idx]} missing')
+        for sn in cfg.get('soundNode:', []):
+            if isinstance(sn, str) and sn not in N:
+                bad(f'{pn}.{cname}: soundNode {sn} missing')
 
 # ---- flexbodies (Session 13: body mesh)
 # Build a set of all group names declared in any part's nodes section
@@ -219,10 +242,16 @@ try:
                 for (i, j, s_) in ((ix[a], ix[a], 1), (ix[b], ix[b], 1), (ix[a], ix[b], -1), (ix[b], ix[a], -1)):
                     Kx[3*i:3*i+3, 3*j:3*j+3] += s_*kk*Pm; Cx[3*i:3*i+3, 3*j:3*j+3] += s_*cc*Pm
     mi = np.repeat(1/np.array([Mm[x] for x in names]), 3); Ms = np.diag(np.sqrt(mi))
-    wdt = DT*math.sqrt(max(np.linalg.eigvalsh(Ms@Kx@Ms))); cdt = DT*max(np.linalg.eigvalsh(Ms@Cx@Ms))
+    kw, kv = np.linalg.eigh(Ms@Kx@Ms); cw, cv = np.linalg.eigh(Ms@Cx@Ms)
+    wdt = DT*math.sqrt(max(kw[-1], 0.0)); cdt = DT*max(cw[-1], 0.0)
     print('network (no wheel internals): omega*dt = %.2f, damping c*dt/m = %.2f (explicit limit ~2; vanilla SBR4 1.84 / 1.59)' % (wdt, cdt))
-    if wdt > MAX_NETWORK_WDT: warn('network omega*dt %.2f > %.1f' % (wdt, MAX_NETWORK_WDT))
-    if cdt > MAX_NETWORK_CDT: warn('network damping c*dt/m %.2f > %.1f' % (cdt, MAX_NETWORK_CDT))
+    def _top_mode_nodes(vec, k=3):
+        p = np.sum(vec.reshape(nn_, 3)**2, axis=1)
+        return ', '.join(f'{names[i]}({Mm[names[i]]:.2f}kg,{p[i]*100:.0f}%)' for i in np.argsort(-p)[:k] if p[i] > 0.02)
+    if wdt > MAX_NETWORK_WDT:
+        warn('network omega*dt %.2f > %.1f  [top nodes: %s]' % (wdt, MAX_NETWORK_WDT, _top_mode_nodes(kv[:, -1])))
+    if cdt > MAX_NETWORK_CDT:
+        warn('network damping c*dt/m %.2f > %.1f  [top nodes: %s]' % (cdt, MAX_NETWORK_CDT, _top_mode_nodes(cv[:, -1])))
 except ImportError:
     print('numpy not available: network stability check skipped')
 # ---- pressure-wheel internal nodes (approximate: node mass = hubWeight|tireWeight / (2*numRays))
