@@ -190,8 +190,7 @@ w('    "information":{"authors":"bmwi3 project","name":"BMW i3 steering wheel","
 w('    "slotType":"bmwi3_steer",')
 w('    "props":[')
 w('        ["func","mesh","idRef:","idX:","idY:","baseRotation","rotation","translation","min","max","offset","multiplier"],')
-# Offset 180 rolls the exported steering wheel right-side up around the column without inverting steering direction.
-w('        ["steering","i3_steer","int_strw","dshl","dsh",{"x":0,"y":90,"z":180},{"x":0,"y":0,"z":1},{"x":0,"y":0,"z":0},-1000,1000,180,1,{"baseTranslation":{"x":0,"y":0,"z":0}}],')
+w('        ["steering","i3_steer","int_strw","dshl","dsh",{"x":0,"y":90,"z":180},{"x":0,"y":0,"z":1},{"x":0,"y":0,"z":0},-1000,1000,0,1,{"baseTranslation":{"x":0,"y":0,"z":0}}],')
 w('    ],')
 w('},')
 emit_seat(w, 'l', SEAT_FL, 'occupant_generic')
