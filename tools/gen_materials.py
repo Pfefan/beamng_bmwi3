@@ -57,9 +57,14 @@ S = {
                         "opacityFactor": 0.6},
     "HdLightsLens": {"baseColorFactor": [0.90, 0.92, 0.94, 1], "metallicFactor": 1.0, "roughnessFactor": 0.04,
                      "opacityFactor": 0.4},
+    "HdLightsLens_low": {"baseColorFactor": [0.98, 0.98, 1.0, 1], "emissiveFactor": [0.96, 0.97, 1.0],
+                         "emissiveIntensityNits": 12000, "roughnessFactor": 0.1},
+    "HdLightsLens_high": {"baseColorFactor": [1.0, 1.0, 1.0, 1], "emissiveFactor": [1.0, 0.99, 1.0],
+                          "emissiveIntensityNits": 28000, "roughnessFactor": 0.1},
     # ---- lights / emissive ----
-    "LampIllum": {"baseColorFactor": [0.95, 0.95, 0.85, 1], "emissiveFactor": [1, 1, 0.85, 1],
-                  "emissiveIntensityNits": 220, "roughnessFactor": 0.2},
+    "LampIllum": {"baseColorFactor": [0.85, 0.87, 0.90, 1], "metallicFactor": 0.2, "roughnessFactor": 0.2},
+    "LampIllum_drl": {"baseColorFactor": [0.98, 0.98, 1.0, 1], "emissiveFactor": [0.95, 0.97, 1.0],
+                      "emissiveIntensityNits": 6000, "roughnessFactor": 0.15},
     "LampIllumTail": {"baseColorFactor": [0.6, 0.03, 0.02, 1], "emissiveFactor": [1, 0.06, 0.02, 1],
                       "emissiveIntensityNits": 150, "roughnessFactor": 0.2},
     # ---- badges / accents ----

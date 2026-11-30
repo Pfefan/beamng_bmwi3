@@ -32,6 +32,15 @@ def _point_segment_distance(p, a, b):
     return np.linalg.norm(p - (a + t * (b - a)))
 
 
+DOOR_OPENING_INTERIOR = {f'{p}{i}{s}' for p in ('d', 'b') for i in (2, 3, 4) for s in ('l', 'r')}
+DOOR_OPENING_RING = {f'{p}{i}{s}' for p in ('s', 'd', 'b') for i in range(1, 6) for s in ('l', 'r')} | {f'r{i}{s}' for i in range(2, 6) for s in ('l', 'r')}
+
+
+def door_opening_triangles():
+    """Chassis side-panel triangles covered by the opening doors (doors carry outer collision instead)."""
+    return {t for t in TRIANGLES if any(n in DOOR_OPENING_INTERIOR for n in t) and all(n in DOOR_OPENING_RING for n in t)}
+
+
 def wheel_well_triangles():
     """Collision triangles that reach into a tire's sweep envelope (sampled on the triangle surface)."""
     wells = set()
@@ -97,6 +106,10 @@ def main():
     w('        ["bmwi3_DSE","bmwi3_DSE","Driving & Safety Electronics (DSC / ARB / Drive Modes)"],')
     w('        ["bmwi3_body","bmwi3_body","Body (flexbody mesh)",{"coreSlot":true}],')
     w('        ["bmwi3_interior_mesh","bmwi3_interior_mesh","Interior Mesh",{"coreSlot":true}],')
+    w('        ["bmwi3_door_FL","bmwi3_door_FL","Front Left Door"],')
+    w('        ["bmwi3_door_FR","bmwi3_door_FR","Front Right Door"],')
+    w('        ["bmwi3_door_RL","bmwi3_door_RL","Rear Left Coach Door"],')
+    w('        ["bmwi3_door_RR","bmwi3_door_RR","Rear Right Coach Door"],')
     w('    ],')
     w('    "controller":[["fileName"],["vehicleController",{}]],')
     w('    "refNodes":[')
@@ -108,7 +121,8 @@ def main():
     w('        {"collision":true},{"frictionCoef":0.6},{"group":"bmwi3_chassis"},')
     by_kind = defaultdict(list)
     for name in NODES:
-        by_kind[(NODE_ZONES[name] in PLASTIC_ZONES, name in SKIN_NODES)].append(name)
+        self_col = (name in SKIN_NODES) and (name not in DOOR_OPENING_INTERIOR)
+        by_kind[(NODE_ZONES[name] in PLASTIC_ZONES, self_col)].append(name)
     for (plastic, skin), names in sorted(by_kind.items()):
         material = '|NM_PLASTIC' if plastic else '|NM_METAL'
         w(f'        {{"nodeMaterial":"{material}"}},{{"selfCollision":{"true" if skin else "false"}}},')
@@ -134,13 +148,15 @@ def main():
     w('        ["id1:","id2:","id3:"],')
     w('        {"dragCoef":10},{"groundModel":"metal"},{"triangleType":"NORMALTYPE"},')
     wells = wheel_well_triangles()
+    door_open = door_opening_triangles()
+    noncol = wells | door_open
     for a, b, c in TRIANGLES:
-        if (a, b, c) not in wells:
+        if (a, b, c) not in noncol:
             w(f'        ["{a}","{b}","{c}"],')
-    # Coarse fender faces span the wheel arches; keep them for aero drag without trapping a steered/bumped tire.
+    # Keep wheel-arch and door-opening faces for aero drag without colliding against tires or hinged doors.
     w('        {"triangleType":"NONCOLLIDABLE"},')
     for a, b, c in TRIANGLES:
-        if (a, b, c) in wells:
+        if (a, b, c) in noncol:
             w(f'        ["{a}","{b}","{c}"],')
     w('        {"triangleType":"NORMALTYPE"},')
     w('    ],')
@@ -149,7 +165,7 @@ def main():
     open(OUT, 'w').write('\n'.join(out) + '\n')
     light, heavy = min(weights.values()), max(weights.values())
     print(f'{len(NODES)} nodes, {len(BEAMS)} beams, {len(TRIANGLES)} triangles '
-          f'({len(wells)} wheel-well triangles non-collidable: {sorted(wells)}); '
+          f'({len(wells)} wheel-well + {len(door_open)} door-opening non-collidable); '
           f'body {body_mass:.1f} kg, node weights {light:.2f}..{heavy:.2f} kg')
 
 

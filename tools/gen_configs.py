@@ -18,6 +18,10 @@ BASE = {
     "bmwi3_DSE": "bmwi3_DSE",
     "bmwi3_body": "bmwi3_body",
     "bmwi3_interior_mesh": "bmwi3_interior_mesh",
+    "bmwi3_door_FL": "bmwi3_door_FL",
+    "bmwi3_door_FR": "bmwi3_door_FR",
+    "bmwi3_door_RL": "bmwi3_door_RL",
+    "bmwi3_door_RR": "bmwi3_door_RR",
 }
 DRIVETRAIN_CHILD_SLOTS = ("bmwi3_differential_R", "bmwi3_finaldrive_R", "bmwi3_halfshafts_R")
 INERT = {"bmwi3_engine": "bmwi3_motor_R_inert", **{s: None for s in DRIVETRAIN_CHILD_SLOTS}}

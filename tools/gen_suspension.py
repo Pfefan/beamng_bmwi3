@@ -26,12 +26,13 @@ STATIC_TOE_IN_F, STATIC_TOE_IN_R = 0.08, 0.13  # deg per wheel (+0.16 F / +0.26 
 KN = ['ax_in', 'ax_out', 'kb', 'ku', 'ks', 'kc']
 SUSPENSION_VARIANTS = [('', 'split'), ('_lumped', 'lumped')]
 WHEELDATA_VARIANTS = [
-    ('',          dict(front=True,  brakes=True,  torque=True,  shafts=True,  tire='base',   label='')),
-    ('_nobrakes', dict(front=True,  brakes=False, torque=True,  shafts=True,  tire='base',   label='BISECT: no brakes')),
-    ('_notorque', dict(front=False, brakes=True,  torque=False, shafts=True,  tire='base',   label='BISECT: no torque reaction')),
-    ('_nopt',     dict(front=False, brakes=True,  torque=False, shafts=False, tire='base',   label='BISECT: no powertrain')),
-    ('_tire12',   dict(front=True,  brakes=True,  torque=True,  shafts=True,  tire='robust', label='BISECT: 12-ray tire')),
-    ('_all',      dict(front=True,  brakes=False, torque=False, shafts=False, tire='robust', label='BISECT: all combined')),
+    ('',          dict(front=True,  brakes=True,  torque=True,  shafts=True,  tire='base',   width=0.155, hub_w=0.127, label='')),
+    ('_175',      dict(front=False, brakes=True,  torque=True,  shafts=True,  tire='base',   width=0.175, hub_w=0.140, label='175/60R19 staggered summer')),
+    ('_nobrakes', dict(front=True,  brakes=False, torque=True,  shafts=True,  tire='base',   width=0.155, hub_w=0.127, label='BISECT: no brakes')),
+    ('_notorque', dict(front=False, brakes=True,  torque=False, shafts=True,  tire='base',   width=0.155, hub_w=0.127, label='BISECT: no torque reaction')),
+    ('_nopt',     dict(front=False, brakes=True,  torque=False, shafts=False, tire='base',   width=0.155, hub_w=0.127, label='BISECT: no powertrain')),
+    ('_tire12',   dict(front=True,  brakes=True,  torque=True,  shafts=True,  tire='robust', width=0.155, hub_w=0.127, label='BISECT: 12-ray tire')),
+    ('_all',      dict(front=True,  brakes=False, torque=False, shafts=False, tire='robust', width=0.155, hub_w=0.127, label='BISECT: all combined')),
 ]
 
 def mirror(p): return V(-p[0], p[1], p[2])
@@ -422,7 +423,7 @@ def emit_wheeldata(w, d, axle, WN, names, v):
     w('        ["name","hubGroup","group","node1:","node2:","nodeS","nodeArm:","wheelDir"],')
     W = lambda s: w('        ' + s)
     W('{"hasTire":true,"disableMeshBreaking":false,"disableHubMeshBreaking":false},')
-    W(f'{{"radius":{TIRE_R:.4f},"tireWidth":0.155,"hubRadius":{RIM_R:.4f},"hubWidth":0.127,"wheelOffset":0,"numRays":{12 if robust else 20}}},')
+    W(f'{{"radius":{TIRE_R:.4f},"tireWidth":{v["width"]:.3f},"hubRadius":{RIM_R:.4f},"hubWidth":{v["hub_w"]:.3f},"wheelOffset":0,"numRays":{12 if robust else 20}}},')
     W('{"hubTreadBeamSpring":651000,"hubTreadBeamDamp":10,"hubPeripheryBeamSpring":651000,"hubPeripheryBeamDamp":10},')
     W('{"hubSideBeamSpring":701000,"hubSideBeamDamp":10,"hubBeamDeform":40000,"hubBeamStrength":78000},')
     W(f'{{"hubWeight":{WHEEL_HUB_KG},"tireWeight":{WHEEL_TIRE_KG},"hubNodeMaterial":"|NM_METAL","hubFrictionCoef":0.5}},')

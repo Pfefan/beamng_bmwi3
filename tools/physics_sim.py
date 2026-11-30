@@ -264,7 +264,8 @@ def run_crash(net, speed_kmh, side, overlap, duration):
 
     # occupant cell = nodes around the seats, far reference = the half of the car away from the wall
     along = net.x0[:, 1]
-    cell = (np.abs(along) < 0.9) & net.collides
+    is_door = np.array([n.startswith(('df', 'dr')) for n in net.names])
+    cell = (np.abs(along) < 0.9) & net.collides & ~is_door
     cell_front, cell_rear = np.flatnonzero(cell & (along < -0.3)), np.flatnonzero(cell & (along > 0.3))
     far = (net.x0[:, axis] * direction < 0) & (net.mass > 0)
     far_mass = net.mass[far]
