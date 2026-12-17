@@ -34,7 +34,14 @@ def _point_segment_distance(p, a, b):
 
 DOOR_OPENING_INTERIOR = {f'{p}{i}{s}' for p in ('d', 'b') for i in (2, 3, 4) for s in ('l', 'r')}
 DOOR_OPENING_RING = {f'{p}{i}{s}' for p in ('s', 'd', 'b') for i in range(1, 6) for s in ('l', 'r')} | {f'r{i}{s}' for i in range(2, 6) for s in ('l', 'r')}
-DOOR_JAMB_NO_SELFCOLLISION = {f's{i}{s}' for i in range(1, 6) for s in ('l', 'r')} | {f'{p}{i}{s}' for p in ('d', 'b') for i in (1, 5) for s in ('l', 'r')}
+DOOR_JAMB_NO_SELFCOLLISION = (
+    {f's{i}{s}' for i in range(1, 6) for s in ('l', 'r')}
+    | {f'{p}{i}{s}' for p in ('d', 'b') for i in (1, 5) for s in ('l', 'r')}
+    | {'fb1', 'fb1l', 'fb1r', 'fb1ll', 'fb1rr', 'fb2', 'fb2l', 'fb2r', 'fb2ll', 'fb2rr',
+       'fb3', 'fb3l', 'fb3r', 'fb3ll', 'fb3rr', 'fe1l', 'fe1r', 'fe2l', 'fe2r',
+       'c0', 'c0l', 'c0r', 'c0ll', 'c0rr', 'h1ll', 'h1rr', 'h2ll', 'h2rr',
+       'r6', 'r6l', 'r6r', 'dp1l', 'dp1r', 'b7l', 'b7r', 'rb3', 'rb3l', 'rb3r', 'rb3ll', 'rb3rr'}
+)
 TAILGATE_OPENING_INTERIOR = {'g1', 'g1l', 'g1r', 'g2', 'g2l', 'g2r', 'r7', 'r7l', 'r7r'}
 HOOD_OPENING_INTERIOR = {'h1', 'h1l', 'h1r', 'h2', 'h2l', 'h2r'}
 CLOSURE_OPENING_INTERIOR = DOOR_OPENING_INTERIOR | TAILGATE_OPENING_INTERIOR | HOOD_OPENING_INTERIOR
@@ -119,6 +126,9 @@ def main():
     w('        ["bmwi3_door_RR","bmwi3_door_RR","Rear Right Coach Door"],')
     w('        ["bmwi3_tailgate","bmwi3_tailgate","Rear Tailgate"],')
     w('        ["bmwi3_hood","bmwi3_hood","Front Frunk Hood"],')
+    w('        ["bmwi3_bumper_F","bmwi3_bumper_F","Front Bumper"],')
+    w('        ["bmwi3_fender_FL","bmwi3_fender_FL","Front Left Fender"],')
+    w('        ["bmwi3_fender_FR","bmwi3_fender_FR","Front Right Fender"],')
     w('    ],')
     w('    "controller":[["fileName"],["vehicleController",{}]],')
     w('    "refNodes":[')
@@ -151,7 +161,28 @@ def main():
         w(f'        {{"beamSpring":{spring:.0f},"beamDamp":{damp:.0f},"beamDeform":{deform:.0f}}},')
         for a, b in sorted(pairs):
             w(f'        ["{a}","{b}"],')
-    w('        {"deformLimitExpansion":""},')
+    w('        {"deformLimitExpansion":"","disableMeshBreaking":true,"disableTriangleBreaking":true},')
+    # Breakable laminated windscreen glass cross-braces
+    w('        {"beamSpring":550000,"beamDamp":40,"beamDeform":3200,"beamStrength":5500,"deformLimitExpansion":1.05},')
+    w('        {"deformGroup":"windshield_break","deformationTriggerRatio":0.008,"deformSound":"event:>Destruction>Vehicle>Glass>impact_glass_windscreen_01","deformVolume":0.7},')
+    for a, b in (('c0l', 'r2'), ('c0r', 'r2'), ('c0l', 'r1r'), ('c0r', 'r1l'), ('r1l', 'r2r'), ('r1r', 'r2l')):
+        w(f'        ["{a}","{b}"],')
+    # Breakable rear quarter glass diagonals
+    w('        {"beamSpring":350000,"beamDamp":30,"beamDeform":2600,"beamStrength":4500,"deformLimitExpansion":1.05},')
+    for s, S in (('l', 'L'), ('r', 'R')):
+        w(f'        {{"deformGroup":"quarterglass_{S}_break","deformationTriggerRatio":0.012,"deformSound":"event:>Destruction>Vehicle>Glass>glassbreaksound5","deformVolume":0.6}},')
+        for a, b in ((f'b5{s}', f'dp1{s}'), (f'b7{s}', f'r5{s}')):
+            w(f'        ["{a}","{b}"],')
+    # Breakable front headlight & rear lower bumper lamp deform triggers (survive 15 km/h taps, break on 25+ km/h hits)
+    w('        {"beamSpring":140000,"beamDamp":25,"beamDeform":4500,"beamStrength":9500,"deformLimitExpansion":1.08},')
+    for s, S in (('l', 'L'), ('r', 'R')):
+        w(f'        {{"deformGroup":"headlight_{S}_break","deformationTriggerRatio":0.03,"deformSound":"event:>Destruction>Vehicle>Glass>impact_glass_headlight_01","deformVolume":0.6}},')
+        for a, b in ((f'fc1{s}', f'ft1{s}'), (f'fb3{s*2}', f'ft1{s}'), (f'fb3{s}', f'fu1{s}')):
+            w(f'        ["{a}","{b}"],')
+        w(f'        {{"deformGroup":"rearlight_{S}_break","deformationTriggerRatio":0.03,"deformSound":"event:>Destruction>Vehicle>Glass>glassbreaksound1","deformVolume":0.5}},')
+        for a, b in ((f'rc1{s}', f'rb2{s}'), (f'rc1{s*2}', f'rb3{s*2}')):
+            w(f'        ["{a}","{b}"],')
+    w('        {"disableMeshBreaking":false,"disableTriangleBreaking":false,"deformLimitExpansion":"","deformGroup":"","deformationTriggerRatio":"","deformSound":"","deformVolume":""},')
     w('    ],')
     w('    "triangles":[')
     w('        ["id1:","id2:","id3:"],')

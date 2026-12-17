@@ -93,17 +93,17 @@ def emit_seat(w, side, nodes_map, default_occupant):
     w('    "beams":[')
     w('        ["id1:","id2:"],')
     w('        {"beamPrecompression":1,"beamType":"|NORMAL","beamLongBound":1.0,"beamShortBound":1.0},')
-    w('        {"beamSpring":801000,"beamDamp":100,"beamDeform":15000,"beamStrength":"FLT_MAX"},')
+    w('        {"beamSpring":801000,"beamDamp":220,"beamDeform":15000,"beamStrength":"FLT_MAX"},')
     frame = (
         (n1i, n1o), (n2i, n2o), (n3i, n3o),
         (n1i, n2i), (n1o, n2o), (n1i, n2o), (n1o, n2i),
         (n2i, n3i), (n2o, n3o), (n2i, n3o), (n2o, n3i),
         (n1i, n3i), (n1o, n3o),
-        (n4, n2i), (n4, n2o), (n4, n3i), (n4, n3o),
+        (n4, n1i), (n4, n1o), (n4, n2i), (n4, n2o), (n4, n3i), (n4, n3o),
     )
     for a, b in frame:
         w(f'        ["{a}","{b}"],')
-    w('        {"beamSpring":801000,"beamDamp":100,"beamDeform":20000,"beamStrength":"FLT_MAX"},')
+    w('        {"beamSpring":801000,"beamDamp":220,"beamDeform":20000,"beamStrength":"FLT_MAX"},')
     for n in (n1i, n1o, n2i, n2o):
         for k in anchors(nodes_map[n], count=4, pool=FLOOR_MOUNTS):
             w(f'        ["{n}","{k}"],')
@@ -162,12 +162,12 @@ w('    ],')
 w('    "beams":[')
 w('        ["id1:","id2:"],')
 w('        {"beamPrecompression":1,"beamType":"|NORMAL","beamLongBound":1.0,"beamShortBound":1.0},')
-w('        {"beamSpring":500100,"beamDamp":50,"beamDeform":20000,"beamStrength":100000},')
+w('        {"beamSpring":450100,"beamDamp":160,"beamDeform":20000,"beamStrength":100000},')
 w('        ["dshr","dsh"],')
 w('        ["dsh","dshl"],')
 w('        ["dshr","dshl"],')
 for n in ('dshr', 'dsh', 'dshl', 'int_strw'):
-    for k_name in anchors(INT_NODES[n], count=4, pool=CARRIER_MOUNTS):
+    for k_name in anchors(INT_NODES[n], count=6, pool=CARRIER_MOUNTS):
         w(f'        ["{n}","{k_name}"],')
 w('    ],')
 w('    "camerasInternal":[')

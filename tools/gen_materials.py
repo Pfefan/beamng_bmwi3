@@ -1,22 +1,54 @@
 #!/usr/bin/env python3
 """Generates main.materials.json for all bmwi3_* materials exported into build/art/*.dae."""
-import copy, glob, json, os, re, sys
+import copy, glob, json, math, os, re, sys
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 ART = os.path.join(ROOT, 'build', 'art')
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 
 LIGHT_EMISSIVE = {
-    'bmwi3_v8_drl_L':   ('bmwi3_v8_drl_L_on',   [0.95, 0.97, 1.0], 6000),
-    'bmwi3_v8_drl_R':   ('bmwi3_v8_drl_R_on',   [0.95, 0.97, 1.0], 6000),
-    'bmwi3_v8_low':     ('bmwi3_v8_low_on',     [0.96, 0.97, 1.0], 14000),
-    'bmwi3_v8_high':    ('bmwi3_v8_high_on',    [1.00, 0.99, 1.0], 28000),
-    'bmwi3_v8_tail':    ('bmwi3_v8_tail_on',    [1.00, 0.06, 0.02], 1200),
-    'bmwi3_v8_stop':    ('bmwi3_v8_stop_on',    [1.00, 0.04, 0.01], 6500),
-    'bmwi3_v8_turn_L':  ('bmwi3_v8_turn_L_on',  [1.00, 0.42, 0.02], 6000),
-    'bmwi3_v8_turn_R':  ('bmwi3_v8_turn_R_on',  [1.00, 0.42, 0.02], 6000),
-    'bmwi3_v8_reverse': ('bmwi3_v8_reverse_on', [0.96, 0.97, 1.0], 4500),
-    'bmwi3_v8_fog':     ('bmwi3_v8_fog_on',     [1.00, 0.04, 0.01], 4500),
+    'bmwi3_v8_drl_L':     ('bmwi3_v8_drl_L_on',     [0.95, 0.97, 1.0], 6000),
+    'bmwi3_v8_drl_R':     ('bmwi3_v8_drl_R_on',     [0.95, 0.97, 1.0], 6000),
+    'bmwi3_v8_low_L':     ('bmwi3_v8_low_L_on',     [0.96, 0.97, 1.0], 14000),
+    'bmwi3_v8_low_R':     ('bmwi3_v8_low_R_on',     [0.96, 0.97, 1.0], 14000),
+    'bmwi3_v8_high_L':    ('bmwi3_v8_high_L_on',    [1.00, 0.99, 1.0], 28000),
+    'bmwi3_v8_high_R':    ('bmwi3_v8_high_R_on',    [1.00, 0.99, 1.0], 28000),
+    'bmwi3_v8_tail_L':    ('bmwi3_v8_tail_L_on',    [1.00, 0.06, 0.02], 1200),
+    'bmwi3_v8_tail_R':    ('bmwi3_v8_tail_R_on',    [1.00, 0.06, 0.02], 1200),
+    'bmwi3_v8_stop_L':    ('bmwi3_v8_stop_L_on',    [1.00, 0.04, 0.01], 6500),
+    'bmwi3_v8_stop_R':    ('bmwi3_v8_stop_R_on',    [1.00, 0.04, 0.01], 6500),
+    'bmwi3_v8_stop_C':    ('bmwi3_v8_stop_C_on',    [1.00, 0.04, 0.01], 6500),
+    'bmwi3_v8_turn_L':    ('bmwi3_v8_turn_L_on',    [1.00, 0.42, 0.02], 6000),
+    'bmwi3_v8_turn_R':    ('bmwi3_v8_turn_R_on',    [1.00, 0.42, 0.02], 6000),
+    'bmwi3_v8_mturn_L':   ('bmwi3_v8_mturn_L_on',   [1.00, 0.42, 0.02], 6000),
+    'bmwi3_v8_mturn_R':   ('bmwi3_v8_mturn_R_on',   [1.00, 0.42, 0.02], 6000),
+    'bmwi3_v8_rturn_L':   ('bmwi3_v8_rturn_L_on',   [1.00, 0.42, 0.02], 6000),
+    'bmwi3_v8_rturn_R':   ('bmwi3_v8_rturn_R_on',   [1.00, 0.42, 0.02], 6000),
+    'bmwi3_v8_reverse_L': ('bmwi3_v8_reverse_L_on', [0.96, 0.97, 1.0], 4500),
+    'bmwi3_v8_reverse_R': ('bmwi3_v8_reverse_R_on', [0.96, 0.97, 1.0], 4500),
+    'bmwi3_v8_fog_L':     ('bmwi3_v8_fog_L_on',     [1.00, 0.04, 0.01], 4500),
+    'bmwi3_v8_fog_R':     ('bmwi3_v8_fog_R_on',     [1.00, 0.04, 0.01], 4500),
+}
+
+SPLIT_PARENT = {
+    'bmwi3_glass_ws': 'bmwi3_carro_vidros',
+    'bmwi3_glass_FL': 'bmwi3_carro_vidros', 'bmwi3_glass_FR': 'bmwi3_carro_vidros',
+    'bmwi3_glass_RL': 'bmwi3_carro_vidros', 'bmwi3_glass_RR': 'bmwi3_carro_vidros',
+    'bmwi3_glass_QL': 'bmwi3_carro_vidros', 'bmwi3_glass_QR': 'bmwi3_carro_vidros',
+    'bmwi3_glass_hatch': 'bmwi3_carro_vidros',
+    'bmwi3_lamp_cover_FL': 'bmwi3_v8_lamp_cover', 'bmwi3_lamp_cover_FR': 'bmwi3_v8_lamp_cover',
+    'bmwi3_lamp_cover_RL': 'bmwi3_v8_lamp_cover', 'bmwi3_lamp_cover_RR': 'bmwi3_v8_lamp_cover',
+    'bmwi3_lamp_cover_BL': 'bmwi3_carro_vidros',  'bmwi3_lamp_cover_BR': 'bmwi3_carro_vidros',
+    'bmwi3_v8_low_L': 'bmwi3_v8_low', 'bmwi3_v8_low_R': 'bmwi3_v8_low',
+    'bmwi3_v8_high_L': 'bmwi3_v8_high', 'bmwi3_v8_high_R': 'bmwi3_v8_high',
+    'bmwi3_v8_tail_L': 'bmwi3_v8_tail', 'bmwi3_v8_tail_R': 'bmwi3_v8_tail',
+    'bmwi3_v8_stop_L': 'bmwi3_v8_stop', 'bmwi3_v8_stop_R': 'bmwi3_v8_stop', 'bmwi3_v8_stop_C': 'bmwi3_v8_stop',
+    'bmwi3_v8_mturn_L': 'bmwi3_v8_turn_L', 'bmwi3_v8_mturn_R': 'bmwi3_v8_turn_R',
+    'bmwi3_v8_rturn_L': 'bmwi3_v8_turn_L', 'bmwi3_v8_rturn_R': 'bmwi3_v8_turn_R',
+    'bmwi3_v8_reverse_L': 'bmwi3_v8_reverse', 'bmwi3_v8_reverse_R': 'bmwi3_v8_reverse',
+    'bmwi3_v8_fog_L': 'bmwi3_v8_fog', 'bmwi3_v8_fog_R': 'bmwi3_v8_fog',
 }
 
 SW_STAGE0 = {
@@ -26,6 +58,7 @@ SW_STAGE0 = {
     'bmwi3_sw_intPlasticLightBump': {'baseColorFactor': [0.76, 0.76, 0.74, 1], 'roughnessFactor': 0.55},
     'bmwi3_sw_intTexButtons':       {'baseColorMap': '/vehicles/bmwi3/art/textures/bmwi3_sw_interior.jpg', 'roughnessFactor': 0.45},
     'bmwi3_sw_intTexDevices':       {'baseColorMap': '/vehicles/bmwi3/art/textures/bmwi3_sw_interior.jpg', 'roughnessFactor': 0.40},
+    'bmwi3_hood_liner':             {'baseColorFactor': [0.035, 0.038, 0.042, 1], 'roughnessFactor': 0.72},
 }
 
 DOUBLE_SIDED_MATS = {
@@ -56,10 +89,87 @@ def verify_textures(entry, missing_tex):
                     missing_tex.append(bn)
 
 
+def generate_damage_textures():
+    """Generates 1024px glass/lamp damage color+normal maps (opacity controlled cleanly by opacityFactor)."""
+    tex_dir = os.path.join(ART, 'textures')
+    os.makedirs(tex_dir, exist_ok=True)
+    for pat in ('bmwi3_*_dmg*.png', 'bmwi3_*_dmg*.dds'):
+        for stale in glob.glob(os.path.join(tex_dir, pat)):
+            os.remove(stale)
+    sz = 1024
+
+    def height_to_normal(h, strength=4.0):
+        gx = np.roll(h, -1, axis=1) - np.roll(h, 1, axis=1)
+        gy = np.roll(h, -1, axis=0) - np.roll(h, 1, axis=0)
+        nx, ny, nz = -gx * strength, -gy * strength, np.ones_like(h)
+        ln = np.sqrt(nx * nx + ny * ny + nz * nz)
+        rgb = np.stack([(nx / ln) * 0.5 + 0.5, (ny / ln) * 0.5 + 0.5, (nz / ln) * 0.5 + 0.5], axis=-1)
+        return Image.fromarray(np.clip(rgb * 255, 0, 255).astype(np.uint8), 'RGB')
+
+    rng = np.random.default_rng(42)
+
+    # 1. Laminated windscreen hairline spiderweb cracks (crystal-clear 11% tint between 90% frosted cracks)
+    ws_h = Image.new('L', (sz, sz), 0)
+    dr = ImageDraw.Draw(ws_h)
+    for cx, cy, rmax, rays in ((340, 410, 440, 28), (710, 560, 340, 22), (240, 740, 240, 14)):
+        for k in range(rays):
+            ang = 2 * math.pi * k / rays + rng.uniform(-0.07, 0.07)
+            x, y = cx, cy
+            for step in range(9):
+                r = (step + 1) * rmax / 9.0
+                ang += rng.uniform(-0.13, 0.13)
+                nx, ny = cx + r * math.cos(ang), cy + r * math.sin(ang)
+                dr.line([(x, y), (nx, ny)], fill=235 - step * 14, width=2 if step < 2 else 1)
+                x, y = nx, ny
+        for ring in (34, 72, 124, 190, 270, 360):
+            pts = []
+            for k in range(rays + 1):
+                a = 2 * math.pi * (k % rays) / rays
+                rr = ring * rng.uniform(0.86, 1.14)
+                pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
+            dr.line(pts, fill=190, width=1)
+    ws_arr = np.asarray(ws_h.filter(ImageFilter.GaussianBlur(0.5)), dtype=np.float32) / 255.0
+    ws_rgb = np.zeros((sz, sz, 3), dtype=np.uint8)
+    ws_rgb[..., 0] = np.clip((0.05 + 0.95 * ws_arr) * 255, 0, 255)
+    ws_rgb[..., 1] = np.clip((0.065 + 0.935 * ws_arr) * 255, 0, 255)
+    ws_rgb[..., 2] = np.clip((0.08 + 0.92 * ws_arr) * 255, 0, 255)
+    Image.fromarray(ws_rgb, 'RGB').save(os.path.join(tex_dir, 'bmwi3_ws_dmg_b.color.png'))
+    height_to_normal(ws_arr, 7.0).save(os.path.join(tex_dir, 'bmwi3_ws_dmg_nm.normal.png'))
+
+    # 2. Tempered side/rear shattered glass (0% open center clipped by alphaTest, jagged frosted perimeter shards)
+    sh_h = Image.new('L', (sz, sz), 0)
+    dr2 = ImageDraw.Draw(sh_h)
+    for _ in range(520):
+        x0, y0 = rng.uniform(0, sz), rng.uniform(0, sz)
+        a = rng.uniform(0, 2 * math.pi)
+        ln = rng.uniform(16, 68)
+        dr2.line([(x0, y0), (x0 + ln * math.cos(a), y0 + ln * math.sin(a))], fill=int(rng.integers(150, 250)), width=1)
+    sh_arr = np.asarray(sh_h.filter(ImageFilter.GaussianBlur(0.4)), dtype=np.float32) / 255.0
+    yy, xx = np.mgrid[0:sz, 0:sz]
+    ang = np.arctan2(yy - sz * 0.5, xx - sz * 0.5)
+    jag = 0.035 * np.sin(11 * ang) + 0.025 * np.cos(17 * ang + 1.1) + 0.02 * np.sin(29 * ang + 0.4)
+    edge = np.maximum(np.abs(xx / sz - 0.5), np.abs(yy / sz - 0.5)) * 2.0 + jag
+    fringe = np.clip((edge - 0.87) / 0.07, 0.0, 1.0)
+    sh_rgb = np.zeros((sz, sz, 3), dtype=np.uint8)
+    sh_rgb[..., 0] = np.clip((0.04 + 0.92 * fringe * (0.45 + 0.55 * sh_arr)) * 255, 0, 255)
+    sh_rgb[..., 1] = np.clip((0.05 + 0.91 * fringe * (0.48 + 0.52 * sh_arr)) * 255, 0, 255)
+    sh_rgb[..., 2] = np.clip((0.06 + 0.90 * fringe * (0.50 + 0.50 * sh_arr)) * 255, 0, 255)
+    Image.fromarray(sh_rgb, 'RGB').save(os.path.join(tex_dir, 'bmwi3_shatter_dmg_b.color.png'))
+    height_to_normal(sh_arr * fringe, 6.0).save(os.path.join(tex_dir, 'bmwi3_shatter_dmg_nm.normal.png'))
+
+    # 3. Cracked polycarbonate headlight/taillight lens cover (clear lens with crisp hairline cracks)
+    lp_rgb = np.zeros((sz, sz, 3), dtype=np.uint8)
+    lp_rgb[..., 0] = np.clip((0.68 + 0.32 * ws_arr) * 255, 0, 255)
+    lp_rgb[..., 1] = np.clip((0.72 + 0.28 * ws_arr) * 255, 0, 255)
+    lp_rgb[..., 2] = np.clip((0.76 + 0.24 * ws_arr) * 255, 0, 255)
+    Image.fromarray(lp_rgb, 'RGB').save(os.path.join(tex_dir, 'bmwi3_lamp_dmg_b.color.png'))
+
+
 def main():
     base_path = os.path.join(ART, 'base_materials.json')
     if not os.path.exists(base_path):
         raise SystemExit(f'ERROR missing {base_path}; run sh tools/build.sh --reexport first.')
+    generate_damage_textures()
     src_defs = json.load(open(base_path))
     used = collect_dae_materials()
     out = {}
@@ -74,7 +184,7 @@ def main():
                 'dynamicCubemap': True, 'materialTag0': 'beamng', 'materialTag1': 'vehicle',
             }
             continue
-        raw = src_defs.get(m)
+        raw = src_defs.get(m) or src_defs.get(SPLIT_PARENT.get(m, ''))
         if raw is None:
             missing_src.append(m)
             out[m] = {
@@ -132,6 +242,46 @@ def main():
         st0['emissiveIntensityNits'] = nits
         st0['roughnessFactor'] = 0.12
         out[on_name] = on_entry
+
+    # Damaged glass & lamp lens swap materials:
+    # Explicitly set opacityMap:"" and alphaTest:False so BeamNG's live hot-reload merger clears any cached opacityMap!
+    # invertBackFaceNormals:True prevents NdotV=0 -> Fresnel=1.0 opaque mirror from inside the cabin.
+    out['bmwi3_windscreen_dmg'] = {
+        'name': 'bmwi3_windscreen_dmg', 'mapTo': 'bmwi3_windscreen_dmg', 'class': 'Material', 'version': 1.5,
+        'translucent': True, 'translucentBlendOp': 'PreMulAlpha', 'translucentRecvShadows': True,
+        'alphaTest': False, 'alphaRef': 0, 'castShadows': False, 'doubleSided': True, 'invertBackFaceNormals': True,
+        'dynamicCubemap': True, 'materialTag0': 'beamng', 'materialTag1': 'vehicle',
+        'Stages': [{
+            'baseColorMap': '/vehicles/bmwi3/art/textures/bmwi3_ws_dmg_b.color.png',
+            'normalMap': '/vehicles/bmwi3/art/textures/bmwi3_ws_dmg_nm.normal.png',
+            'opacityMap': '',
+            'metallicFactor': 0.12, 'roughnessFactor': 0.06, 'opacityFactor': 0.22,
+        }, {}, {}, {}],
+    }
+    out['bmwi3_glass_dmg'] = {
+        'name': 'bmwi3_glass_dmg', 'mapTo': 'bmwi3_glass_dmg', 'class': 'Material', 'version': 1.5,
+        'translucent': True, 'translucentBlendOp': 'PreMulAlpha', 'translucentRecvShadows': True,
+        'alphaTest': False, 'alphaRef': 0, 'castShadows': False, 'doubleSided': True, 'invertBackFaceNormals': True,
+        'dynamicCubemap': True, 'materialTag0': 'beamng', 'materialTag1': 'vehicle',
+        'Stages': [{
+            'baseColorMap': '/vehicles/bmwi3/art/textures/bmwi3_shatter_dmg_b.color.png',
+            'normalMap': '/vehicles/bmwi3/art/textures/bmwi3_shatter_dmg_nm.normal.png',
+            'opacityMap': '',
+            'metallicFactor': 0.10, 'roughnessFactor': 0.06, 'opacityFactor': 0.09,
+        }, {}, {}, {}],
+    }
+    out['bmwi3_lamp_dmg'] = {
+        'name': 'bmwi3_lamp_dmg', 'mapTo': 'bmwi3_lamp_dmg', 'class': 'Material', 'version': 1.5,
+        'translucent': True, 'translucentBlendOp': 'PreMulAlpha', 'translucentRecvShadows': True,
+        'alphaTest': False, 'alphaRef': 0, 'castShadows': False, 'doubleSided': True, 'invertBackFaceNormals': True,
+        'dynamicCubemap': True, 'materialTag0': 'beamng', 'materialTag1': 'vehicle',
+        'Stages': [{
+            'baseColorMap': '/vehicles/bmwi3/art/textures/bmwi3_lamp_dmg_b.color.png',
+            'normalMap': '/vehicles/bmwi3/art/textures/bmwi3_ws_dmg_nm.normal.png',
+            'opacityMap': '',
+            'metallicFactor': 0.06, 'roughnessFactor': 0.08, 'opacityFactor': 0.16,
+        }, {}, {}, {}],
+    }
 
     out['defaultmaterial'] = {
         'name': 'defaultmaterial', 'mapTo': 'defaultmaterial', 'class': 'Material', 'version': 1.5,

@@ -72,7 +72,7 @@ def main():
     w('    "hoodCatchCoupler":{')
     w('        "couplerNodes":[')
     w('            ["cid1","cid2","autoCouplingStrength","autoCouplingRadius","autoCouplingLockRadius","autoCouplingSpeed","couplingStartRadius","breakGroup","forceCid1","forceCid2"],')
-    w('            ["fb3","hd5",35000,0.02,0.006,0.25,0.14,"hood_latch","fc1","hd3"],')
+    w('            ["fb3","hd5",48000,0.02,0.006,0.25,0.14,"hood_latch","fc1","hd3"],')
     w('        ],')
     w('        "groupType":"autoCoupling",')
     w('        "attachSoundVolume":1,')
@@ -120,7 +120,7 @@ def main():
     w('        {"beamPrecompression":1,"beamType":"|NORMAL","beamLongBound":1.0,"beamShortBound":1.0},')
 
     # Panel skin grid, diagonals, and longitudinal stiffness
-    w('        {"beamSpring":320000,"beamDamp":25,"beamDeform":14000,"beamStrength":"FLT_MAX"},')
+    w('        {"beamSpring":320000,"beamDamp":75,"beamDeform":14000,"beamStrength":"FLT_MAX"},')
     rows = [('hd1l', 'hd1', 'hd1r'), ('hd2l', 'hd2', 'hd2r'), ('hd3l', 'hd3', 'hd3r')]
     panel_edges = []
     for r in rows:
@@ -135,14 +135,14 @@ def main():
         w(f'        ["{a}","{b}"],')
 
     # Rigidifier and latch mount
-    w('        {"beamSpring":260000,"beamDamp":25,"beamDeform":9000,"beamStrength":"FLT_MAX"},')
+    w('        {"beamSpring":260000,"beamDamp":75,"beamDeform":9000,"beamStrength":"FLT_MAX"},')
     for k in ('hd1l', 'hd1', 'hd1r', 'hd2l', 'hd2', 'hd2r', 'hd3l', 'hd3', 'hd3r'):
         w(f'        ["hd4","{k}"],')
     for k in ('hd3', 'hd3l', 'hd3r', 'hd2', 'hd4'):
         w(f'        ["hd5","{k}"],')
 
     # Cowl hinges: ONLY hd1l and hd1r connect to chassis via |NORMAL beams
-    w('        {"beamSpring":320000,"beamDamp":35,"beamDeform":22000,"beamStrength":85000},')
+    w('        {"beamSpring":320000,"beamDamp":85,"beamDeform":22000,"beamStrength":85000},')
     w('        {"breakGroup":"hoodhinge_L"},')
     for b in ('c0ll', 'c0l', 'ft2l', 'dw1l', 'fu2l', 'b2l'):
         w(f'        ["hd1l","{b}"],')
@@ -169,14 +169,15 @@ def main():
     w('        ["hd3r","fu2r",{"boundZone":0.06}],')
     w('        {"breakGroup":""},')
 
-    # Non-blocking closed cushion (engages only 1.5% past closed so it never fights the latch)
-    w('        {"beamType":"|SUPPORT","beamLongBound":6,"beamPrecompression":0.985},')
-    w('        {"beamSpring":45000,"beamDamp":60,"beamDeform":12000,"beamStrength":50000},')
-    w('        {"breakGroup":"hoodhinge_L"},')
-    w('        ["hd3l","fu1l"],')
-    w('        {"breakGroup":"hoodhinge_R"},')
-    w('        ["hd3r","fu1r"],')
-    w('        {"breakGroup":""},')
+    # Stiff downward |SUPPORT stops (zero force when opening upward; prevents hood folding into frunk in frontal crashes)
+    w('        {"beamType":"|SUPPORT","beamLongBound":8,"beamShortBound":1.0,"beamPrecompression":0.985},')
+    w('        {"beamSpring":380000,"beamDamp":55,"beamDeform":18000,"beamStrength":250000},')
+    for a, b in (
+        ('hd3l', 'fu1l'), ('hd3r', 'fu1r'), ('hd3', 'fx1'),
+        ('hd3l', 'fx1l'), ('hd3r', 'fx1r'),
+        ('hd2l', 'ft1l'), ('hd2r', 'ft1r'), ('hd2', 'fx2'), ('hd2l', 'fx2l'), ('hd2r', 'fx2r'),
+    ):
+        w(f'        ["{a}","{b}"],')
     w('        {"beamPrecompression":1,"beamType":"|NORMAL","beamLongBound":1.0,"beamShortBound":1.0},')
     w('    ],')
     w('    "triangles":[')

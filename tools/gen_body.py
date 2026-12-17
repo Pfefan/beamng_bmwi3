@@ -5,28 +5,32 @@ import sys
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 
 EXTERIOR_MESHES = [
-    ("bmwi3_body", ["bmwi3_chassis"]),
-    ("bmwi3_bumper_front", ["bmwi3_chassis"]),
-    ("bmwi3_fender_FL", ["bmwi3_chassis"]),
-    ("bmwi3_fender_FR", ["bmwi3_chassis"]),
-    ("bmwi3_rocker_L", ["bmwi3_chassis"]),
-    ("bmwi3_rocker_R", ["bmwi3_chassis"]),
-    ("bmwi3_roof", ["bmwi3_chassis"]),
-    ("bmwi3_underbody", ["bmwi3_chassis", "bmwi3_battery"]),
-    ("bmwi3_glass", ["bmwi3_chassis"]),
-    ("bmwi3_windscreen", ["bmwi3_chassis"]),
-    ("bmwi3_lights_F_L", ["bmwi3_chassis"]),
-    ("bmwi3_lights_F_R", ["bmwi3_chassis"]),
-    ("bmwi3_lights_R_L", ["bmwi3_chassis"]),
-    ("bmwi3_lights_R_R", ["bmwi3_chassis"]),
-    ("bmwi3_frunk", ["bmwi3_chassis"]),
-    ("bmwi3_plate_mount_R", ["bmwi3_chassis"]),
-    ("bmwi3_cargo_floor", ["bmwi3_chassis"]),
-    ("bmwi3_cargo_cover", ["bmwi3_chassis"]),
-    ("bmwi3_caliper_FL", ["bmwi3_hub_F"]),
-    ("bmwi3_caliper_FR", ["bmwi3_hub_F"]),
-    ("bmwi3_caliper_RL", ["bmwi3_hub_R"]),
-    ("bmwi3_caliper_RR", ["bmwi3_hub_R"]),
+    ("bmwi3_body", ["bmwi3_chassis"], None),
+    ("bmwi3_rocker_L", ["bmwi3_chassis"], None),
+    ("bmwi3_rocker_R", ["bmwi3_chassis"], None),
+    ("bmwi3_roof", ["bmwi3_chassis"], None),
+    ("bmwi3_underbody", ["bmwi3_chassis", "bmwi3_battery"], None),
+    ("bmwi3_windscreen", ["bmwi3_chassis"], None),
+    ("bmwi3_windscreen_glass", ["bmwi3_chassis"], {"deformGroup": "windshield_break", "deformMaterialBase": "bmwi3_glass_ws", "deformMaterialDamaged": "bmwi3_windscreen_dmg"}),
+    ("bmwi3_glass_HL_L", ["bmwi3_chassis"], {"deformGroup": "headlight_L_break", "deformMaterialBase": "bmwi3_lamp_cover_FL", "deformMaterialDamaged": "bmwi3_lamp_dmg"}),
+    ("bmwi3_glass_HL_R", ["bmwi3_chassis"], {"deformGroup": "headlight_R_break", "deformMaterialBase": "bmwi3_lamp_cover_FR", "deformMaterialDamaged": "bmwi3_lamp_dmg"}),
+    ("bmwi3_trim_Q", ["bmwi3_chassis"], None),
+    ("bmwi3_glass_Q_L", ["bmwi3_chassis"], {"deformGroup": "quarterglass_L_break", "deformMaterialBase": "bmwi3_glass_QL", "deformMaterialDamaged": "bmwi3_glass_dmg"}),
+    ("bmwi3_glass_Q_R", ["bmwi3_chassis"], {"deformGroup": "quarterglass_R_break", "deformMaterialBase": "bmwi3_glass_QR", "deformMaterialDamaged": "bmwi3_glass_dmg"}),
+    ("bmwi3_glass_RL_L", ["bmwi3_chassis"], {"deformGroup": "rearlight_L_break", "deformMaterialBase": "bmwi3_lamp_cover_BL", "deformMaterialDamaged": "bmwi3_lamp_dmg"}),
+    ("bmwi3_glass_RL_R", ["bmwi3_chassis"], {"deformGroup": "rearlight_R_break", "deformMaterialBase": "bmwi3_lamp_cover_BR", "deformMaterialDamaged": "bmwi3_lamp_dmg"}),
+    ("bmwi3_lights_F_L", ["bmwi3_chassis"], None),
+    ("bmwi3_lights_F_R", ["bmwi3_chassis"], None),
+    ("bmwi3_lights_R_L", ["bmwi3_chassis"], None),
+    ("bmwi3_lights_R_R", ["bmwi3_chassis"], None),
+    ("bmwi3_frunk", ["bmwi3_chassis"], None),
+    ("bmwi3_plate_mount_R", ["bmwi3_chassis"], None),
+    ("bmwi3_cargo_floor", ["bmwi3_chassis"], None),
+    ("bmwi3_cargo_cover", ["bmwi3_chassis"], None),
+    ("bmwi3_caliper_FL", ["bmwi3_hub_F"], None),
+    ("bmwi3_caliper_FR", ["bmwi3_hub_F"], None),
+    ("bmwi3_caliper_RL", ["bmwi3_hub_R"], None),
+    ("bmwi3_caliper_RR", ["bmwi3_hub_R"], None),
 ]
 
 INTERIOR_MESHES = [
@@ -72,29 +76,44 @@ w('        ["type","default","description"],')
 w('        ["bmwi3_wheel_visual","bmwi3_wheels_430","Wheel Visual Style"],')
 w('    ],')
 w('    "glowMap":{')
-w('        "bmwi3_v8_drl_L":{"simpleFunction":{"ignitionLevel":0.5},"off":"bmwi3_v8_drl_L","on":"bmwi3_v8_drl_L_on"},')
-w('        "bmwi3_v8_drl_R":{"simpleFunction":{"ignitionLevel":0.5},"off":"bmwi3_v8_drl_R","on":"bmwi3_v8_drl_R_on"},')
-w('        "bmwi3_v8_low":{"simpleFunction":{"lowbeam":0.49,"highbeam":0.49},"off":"bmwi3_v8_low","on":"bmwi3_v8_low_on"},')
-w('        "bmwi3_v8_high":{"simpleFunction":{"highbeam":0.49},"off":"bmwi3_v8_high","on":"bmwi3_v8_high_on"},')
-w('        "bmwi3_v8_tail":{"simpleFunction":{"lowhighbeam":0.49,"running":0.49},"off":"bmwi3_v8_tail","on":"bmwi3_v8_tail_on"},')
-w('        "bmwi3_v8_stop":{"simpleFunction":{"brakelights":0.49},"off":"bmwi3_v8_stop","on":"bmwi3_v8_stop_on"},')
-w('        "bmwi3_v8_turn_L":{"simpleFunction":{"signal_L":0.49},"off":"bmwi3_v8_turn_L","on":"bmwi3_v8_turn_L_on"},')
-w('        "bmwi3_v8_turn_R":{"simpleFunction":{"signal_R":0.49},"off":"bmwi3_v8_turn_R","on":"bmwi3_v8_turn_R_on"},')
-w('        "bmwi3_v8_reverse":{"simpleFunction":{"reverse":0.49},"off":"bmwi3_v8_reverse","on":"bmwi3_v8_reverse_on"},')
-w('        "bmwi3_v8_fog":{"simpleFunction":{"fog":0.49},"off":"bmwi3_v8_fog","on":"bmwi3_v8_fog_on"},')
+w('        "bmwi3_v8_drl_L":{"simpleFunction":{"ignitionLevel":0.5},"off":"bmwi3_v8_drl_L","on":"bmwi3_v8_drl_L_on","deformGroup":"headlight_L_break"},')
+w('        "bmwi3_v8_drl_R":{"simpleFunction":{"ignitionLevel":0.5},"off":"bmwi3_v8_drl_R","on":"bmwi3_v8_drl_R_on","deformGroup":"headlight_R_break"},')
+w('        "bmwi3_v8_low_L":{"simpleFunction":{"lowbeam":0.49,"highbeam":0.49},"off":"bmwi3_v8_low_L","on":"bmwi3_v8_low_L_on","deformGroup":"headlight_L_break"},')
+w('        "bmwi3_v8_low_R":{"simpleFunction":{"lowbeam":0.49,"highbeam":0.49},"off":"bmwi3_v8_low_R","on":"bmwi3_v8_low_R_on","deformGroup":"headlight_R_break"},')
+w('        "bmwi3_v8_high_L":{"simpleFunction":{"highbeam":0.49},"off":"bmwi3_v8_high_L","on":"bmwi3_v8_high_L_on","deformGroup":"headlight_L_break"},')
+w('        "bmwi3_v8_high_R":{"simpleFunction":{"highbeam":0.49},"off":"bmwi3_v8_high_R","on":"bmwi3_v8_high_R_on","deformGroup":"headlight_R_break"},')
+w('        "bmwi3_v8_turn_L":{"simpleFunction":{"signal_L":0.49},"off":"bmwi3_v8_turn_L","on":"bmwi3_v8_turn_L_on","deformGroup":"headlight_L_break"},')
+w('        "bmwi3_v8_turn_R":{"simpleFunction":{"signal_R":0.49},"off":"bmwi3_v8_turn_R","on":"bmwi3_v8_turn_R_on","deformGroup":"headlight_R_break"},')
+w('        "bmwi3_v8_mturn_L":{"simpleFunction":{"signal_L":0.49},"off":"bmwi3_v8_mturn_L","on":"bmwi3_v8_mturn_L_on","deformGroup":"mirror_L_break"},')
+w('        "bmwi3_v8_mturn_R":{"simpleFunction":{"signal_R":0.49},"off":"bmwi3_v8_mturn_R","on":"bmwi3_v8_mturn_R_on","deformGroup":"mirror_R_break"},')
+w('        "bmwi3_v8_tail_L":{"simpleFunction":{"lowhighbeam":0.49,"running":0.49},"off":"bmwi3_v8_tail_L","on":"bmwi3_v8_tail_L_on","deformGroup":"taillight_L_break"},')
+w('        "bmwi3_v8_tail_R":{"simpleFunction":{"lowhighbeam":0.49,"running":0.49},"off":"bmwi3_v8_tail_R","on":"bmwi3_v8_tail_R_on","deformGroup":"taillight_R_break"},')
+w('        "bmwi3_v8_stop_L":{"simpleFunction":{"brakelights":0.49},"off":"bmwi3_v8_stop_L","on":"bmwi3_v8_stop_L_on","deformGroup":"taillight_L_break"},')
+w('        "bmwi3_v8_stop_R":{"simpleFunction":{"brakelights":0.49},"off":"bmwi3_v8_stop_R","on":"bmwi3_v8_stop_R_on","deformGroup":"taillight_R_break"},')
+w('        "bmwi3_v8_stop_C":{"simpleFunction":{"brakelights":0.49},"off":"bmwi3_v8_stop_C","on":"bmwi3_v8_stop_C_on","deformGroup":"chmsl_break"},')
+w('        "bmwi3_v8_rturn_L":{"simpleFunction":{"signal_L":0.49},"off":"bmwi3_v8_rturn_L","on":"bmwi3_v8_rturn_L_on","deformGroup":"taillight_L_break"},')
+w('        "bmwi3_v8_rturn_R":{"simpleFunction":{"signal_R":0.49},"off":"bmwi3_v8_rturn_R","on":"bmwi3_v8_rturn_R_on","deformGroup":"taillight_R_break"},')
+w('        "bmwi3_v8_reverse_L":{"simpleFunction":{"reverse":0.49},"off":"bmwi3_v8_reverse_L","on":"bmwi3_v8_reverse_L_on","deformGroup":"rearlight_L_break"},')
+w('        "bmwi3_v8_reverse_R":{"simpleFunction":{"reverse":0.49},"off":"bmwi3_v8_reverse_R","on":"bmwi3_v8_reverse_R_on","deformGroup":"rearlight_R_break"},')
+w('        "bmwi3_v8_fog_L":{"simpleFunction":{"fog":0.49},"off":"bmwi3_v8_fog_L","on":"bmwi3_v8_fog_L_on","deformGroup":"rearlight_L_break"},')
+w('        "bmwi3_v8_fog_R":{"simpleFunction":{"fog":0.49},"off":"bmwi3_v8_fog_R","on":"bmwi3_v8_fog_R_on","deformGroup":"rearlight_R_break"},')
 w('    },')
 w('    "props":[')
 w('        ["func","mesh","idRef:","idX:","idY:","baseRotation","rotation","translation","min","max","offset","multiplier"],')
-w('        ["lowbeam","SPOTLIGHT","fb2","fb2l","fb3",{"x":0,"y":0,"z":0},{"x":0,"y":0,"z":0},{"x":0,"y":0,"z":0},0,0,0,1,{"baseTranslationGlobal":{"x":0.529,"y":-1.845,"z":0.986},"baseRotationGlobal":{"x":-1.2,"y":0,"z":180},"lightRange":145,"lightInnerAngle":105,"lightOuterAngle":110,"lightIntensityCd":24000,"lightColor":{"r":245,"g":244,"b":255,"a":255},"lightCastShadows":true,"flareName":"vehicleHeadLightFlare","flareScale":0.05,"cookieName":"art/special/BNG_light_cookie_projector_lhd_eu.color.png"}],')
-w('        ["lowbeam","SPOTLIGHT","fb2","fb2l","fb3",{"x":0,"y":0,"z":0},{"x":0,"y":0,"z":0},{"x":0,"y":0,"z":0},0,0,0,1,{"baseTranslationGlobal":{"x":-0.529,"y":-1.845,"z":0.986},"baseRotationGlobal":{"x":-1.2,"y":0,"z":180},"lightRange":145,"lightInnerAngle":105,"lightOuterAngle":110,"lightIntensityCd":24000,"lightColor":{"r":245,"g":244,"b":255,"a":255},"lightCastShadows":true,"flareName":"vehicleHeadLightFlare","flareScale":0.05,"cookieName":"art/special/BNG_light_cookie_projector_lhd_eu.color.png"}],')
-w('        ["highbeam","SPOTLIGHT","fb2","fb2l","fb3",{"x":0,"y":0,"z":0},{"x":0,"y":0,"z":0},{"x":0,"y":0,"z":0},0,0,0,1,{"baseTranslationGlobal":{"x":0.529,"y":-1.845,"z":0.986},"baseRotationGlobal":{"x":0,"y":0,"z":180},"lightRange":210,"lightInnerAngle":105,"lightOuterAngle":110,"lightIntensityCd":85000,"lightColor":{"r":248,"g":246,"b":255,"a":255},"lightCastShadows":true,"flareName":"vehicleHeadLightFlare","flareScale":0.07,"cookieName":"art/special/BNG_light_cookie_high.color.png"}],')
-w('        ["highbeam","SPOTLIGHT","fb2","fb2l","fb3",{"x":0,"y":0,"z":0},{"x":0,"y":0,"z":0},{"x":0,"y":0,"z":0},0,0,0,1,{"baseTranslationGlobal":{"x":-0.529,"y":-1.845,"z":0.986},"baseRotationGlobal":{"x":0,"y":0,"z":180},"lightRange":210,"lightInnerAngle":105,"lightOuterAngle":110,"lightIntensityCd":85000,"lightColor":{"r":248,"g":246,"b":255,"a":255},"lightCastShadows":true,"flareName":"vehicleHeadLightFlare","flareScale":0.07,"cookieName":"art/special/BNG_light_cookie_high.color.png"}],')
+w('        ["lowbeam","SPOTLIGHT","fb2","fb2l","fb3",{"x":0,"y":0,"z":0},{"x":0,"y":0,"z":0},{"x":0,"y":0,"z":0},0,0,0,1,{"deformGroup":"headlight_L_break","baseTranslationGlobal":{"x":0.529,"y":-1.845,"z":0.986},"baseRotationGlobal":{"x":-1.2,"y":0,"z":180},"lightRange":145,"lightInnerAngle":105,"lightOuterAngle":110,"lightIntensityCd":24000,"lightColor":{"r":245,"g":244,"b":255,"a":255},"lightCastShadows":true,"flareName":"vehicleHeadLightFlare","flareScale":0.05,"cookieName":"art/special/BNG_light_cookie_projector_lhd_eu.color.png"}],')
+w('        ["lowbeam","SPOTLIGHT","fb2","fb2l","fb3",{"x":0,"y":0,"z":0},{"x":0,"y":0,"z":0},{"x":0,"y":0,"z":0},0,0,0,1,{"deformGroup":"headlight_R_break","baseTranslationGlobal":{"x":-0.529,"y":-1.845,"z":0.986},"baseRotationGlobal":{"x":-1.2,"y":0,"z":180},"lightRange":145,"lightInnerAngle":105,"lightOuterAngle":110,"lightIntensityCd":24000,"lightColor":{"r":245,"g":244,"b":255,"a":255},"lightCastShadows":true,"flareName":"vehicleHeadLightFlare","flareScale":0.05,"cookieName":"art/special/BNG_light_cookie_projector_lhd_eu.color.png"}],')
+w('        ["highbeam","SPOTLIGHT","fb2","fb2l","fb3",{"x":0,"y":0,"z":0},{"x":0,"y":0,"z":0},{"x":0,"y":0,"z":0},0,0,0,1,{"deformGroup":"headlight_L_break","baseTranslationGlobal":{"x":0.529,"y":-1.845,"z":0.986},"baseRotationGlobal":{"x":0,"y":0,"z":180},"lightRange":210,"lightInnerAngle":105,"lightOuterAngle":110,"lightIntensityCd":85000,"lightColor":{"r":248,"g":246,"b":255,"a":255},"lightCastShadows":true,"flareName":"vehicleHeadLightFlare","flareScale":0.07,"cookieName":"art/special/BNG_light_cookie_high.color.png"}],')
+w('        ["highbeam","SPOTLIGHT","fb2","fb2l","fb3",{"x":0,"y":0,"z":0},{"x":0,"y":0,"z":0},{"x":0,"y":0,"z":0},0,0,0,1,{"deformGroup":"headlight_R_break","baseTranslationGlobal":{"x":-0.529,"y":-1.845,"z":0.986},"baseRotationGlobal":{"x":0,"y":0,"z":180},"lightRange":210,"lightInnerAngle":105,"lightOuterAngle":110,"lightIntensityCd":85000,"lightColor":{"r":248,"g":246,"b":255,"a":255},"lightCastShadows":true,"flareName":"vehicleHeadLightFlare","flareScale":0.07,"cookieName":"art/special/BNG_light_cookie_high.color.png"}],')
 w('    ],')
 w('    "flexbodies":[')
-w('        ["mesh", "[group]:"],')
-for mesh, grps in EXTERIOR_MESHES:
+w('        ["mesh", "[group]:", "nonFlexMaterials"],')
+for mesh, grps, opts in EXTERIOR_MESHES:
     gstr = ",".join(f'"{g}"' for g in grps)
-    w(f'        ["{mesh}", [{gstr}]],')
+    if opts:
+        ostr = ",".join(f'"{k}":"{v}"' for k, v in opts.items())
+        w(f'        ["{mesh}", [{gstr}], [], {{{ostr}}}],')
+    else:
+        w(f'        ["{mesh}", [{gstr}]],')
 w('    ],')
 w('},')
 

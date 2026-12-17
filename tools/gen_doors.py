@@ -103,9 +103,16 @@ def emit_door(w, is_front, side, mass_acc):
     pos_label = f'{"Front" if is_front else "Rear Coach"} {"Left" if side == "l" else "Right"} Door'
     w(f'    "information":{{"authors":"bmwi3 project","name":"BMW i3 {pos_label}","value":600}},')
     w(f'    "slotType":"{part}",')
+    if is_front:
+        S = 'L' if side == 'l' else 'R'
+        w('    "slots":[')
+        w('        ["type","default","description"],')
+        w(f'        ["bmwi3_mirror_{S}","bmwi3_mirror_{S}","{"Left" if side=="l" else "Right"} Side Mirror"],')
+        w('    ],')
     w('    "flexbodies":[')
     w('        ["mesh","[group]:","nonFlexMaterials"],')
     w(f'        ["{mesh}",["{grp}"]],')
+    w(f'        ["bmwi3_doorglass_{tag}",["{grp}"],[],{{"deformGroup":"doorglass_{tag}_break","deformMaterialBase":"bmwi3_glass_{tag}","deformMaterialDamaged":"bmwi3_glass_dmg"}}],')
     w('    ],')
     w('    "controller":[')
     w('        ["fileName"],')
@@ -180,7 +187,7 @@ def emit_door(w, is_front, side, mass_acc):
     w('    "beams":[')
     w('        ["id1:","id2:"],')
     w('        {"beamPrecompression":1,"beamType":"|NORMAL","beamLongBound":1.0,"beamShortBound":1.0},')
-    w('        {"beamSpring":351000,"beamDamp":35,"beamDeform":26000,"beamStrength":"FLT_MAX"},')
+    w('        {"beamSpring":351000,"beamDamp":70,"beamDeform":26000,"beamStrength":"FLT_MAX"},')
     grid = [
         ('1', '2'), ('2', '3'), ('4', '5'), ('5', '6'), ('7', '8'), ('8', '9'),
         ('1', '4'), ('2', '5'), ('3', '6'), ('4', '7'), ('5', '8'), ('6', '9'),
@@ -188,11 +195,18 @@ def emit_door(w, is_front, side, mass_acc):
         ('4', '8'), ('5', '7'), ('5', '9'), ('6', '8'),
         ('1', '7'), ('2', '8'), ('3', '9'), ('1', '3'), ('4', '6'), ('7', '9'),
         ('7', '10'), ('8', '10'), ('8', '11'), ('9', '11'), ('10', '11'),
-        ('7', '11'), ('9', '10'), ('4', '10'), ('6', '11'),
+        ('4', '10'), ('6', '11'),
     ]
     for a, b in grid:
         w(f'        ["{n(a)}","{n(b)}"],')
-    w('        {"beamSpring":251000,"beamDamp":35,"beamDeform":18000,"beamStrength":"FLT_MAX"},')
+    # Breakable tempered door window glass diagonals
+    w('        {"disableMeshBreaking":true,"disableTriangleBreaking":true},')
+    w('        {"beamSpring":300000,"beamDamp":25,"beamDeform":2400,"beamStrength":4200,"deformLimitExpansion":1.05},')
+    w(f'        {{"deformGroup":"doorglass_{tag}_break","deformationTriggerRatio":0.012,"deformSound":"event:>Destruction>Vehicle>Glass>glassbreaksound5","deformVolume":0.6}},')
+    for a, b in (('7', '11'), ('9', '10')):
+        w(f'        ["{n(a)}","{n(b)}"],')
+    w('        {"disableMeshBreaking":false,"disableTriangleBreaking":false,"deformLimitExpansion":"","deformGroup":"","deformationTriggerRatio":"","deformSound":"","deformVolume":""},')
+    w('        {"beamSpring":251000,"beamDamp":70,"beamDeform":18000,"beamStrength":"FLT_MAX"},')
     for k in ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'):
         w(f'        ["{n("14")}","{n(k)}"],')
     w('        {"beamSpring":201000,"beamDamp":25,"beamDeform":14000,"beamStrength":"FLT_MAX"},')

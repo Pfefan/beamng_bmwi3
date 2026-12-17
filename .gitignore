@@ -30,3 +30,4 @@ beamng.log*
 /vehicles/
 *.local.py
 bmw_i3_v1.0_EXAMPLE/
+/docs

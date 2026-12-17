@@ -67,6 +67,7 @@ def main():
     w('    "flexbodies":[')
     w('        ["mesh","[group]:","nonFlexMaterials"],')
     w('        ["bmwi3_hatch",["bmwi3_tailgate"]],')
+    w('        ["bmwi3_hatchglass",["bmwi3_tailgate"],[],{"deformGroup":"tailgateglass_break","deformMaterialBase":"bmwi3_glass_hatch","deformMaterialDamaged":"bmwi3_glass_dmg"}],')
     w('    ],')
     w('    "controller":[')
     w('        ["fileName"],')
@@ -120,7 +121,7 @@ def main():
     w('        {"beamPrecompression":1,"beamType":"|NORMAL","beamLongBound":1.0,"beamShortBound":1.0},')
 
     # Panel skin grid, diagonals, and longitudinal stiffness
-    w('        {"beamSpring":320000,"beamDamp":25,"beamDeform":14000,"beamStrength":"FLT_MAX"},')
+    w('        {"beamSpring":320000,"beamDamp":75,"beamDeform":14000,"beamStrength":"FLT_MAX"},')
     rows = [('tg1l', 'tg1', 'tg1r'), ('tg2l', 'tg2', 'tg2r'), ('tg3l', 'tg3', 'tg3r'), ('tg4l', 'tg4', 'tg4r')]
     panel_edges = []
     for r in rows:
@@ -135,14 +136,32 @@ def main():
         w(f'        ["{a}","{b}"],')
 
     # Rigidifier and latch mount
-    w('        {"beamSpring":260000,"beamDamp":25,"beamDeform":9000,"beamStrength":"FLT_MAX"},')
+    w('        {"beamSpring":260000,"beamDamp":75,"beamDeform":9000,"beamStrength":"FLT_MAX"},')
     for k in ('tg1l', 'tg1', 'tg1r', 'tg2l', 'tg2', 'tg2r', 'tg3l', 'tg3', 'tg3r', 'tg4l', 'tg4', 'tg4r'):
         w(f'        ["tg5","{k}"],')
     for k in ('tg4', 'tg4l', 'tg4r', 'tg3', 'tg5'):
         w(f'        ["tg6","{k}"],')
 
+    # Breakable tailgate rear window glass & left/right/CHMSL taillight deform triggers
+    w('        {"disableMeshBreaking":true,"disableTriangleBreaking":true},')
+    w('        {"beamSpring":280000,"beamDamp":25,"beamDeform":2600,"beamStrength":4500,"deformLimitExpansion":1.05},')
+    w('        {"deformGroup":"tailgateglass_break","deformationTriggerRatio":0.012,"deformSound":"event:>Destruction>Vehicle>Glass>glassbreaksound10","deformVolume":0.7},')
+    for a, b in (('tg1l', 'tg3r'), ('tg1r', 'tg3l')):
+        w(f'        ["{a}","{b}"],')
+    w('        {"beamSpring":140000,"beamDamp":20,"beamDeform":2000,"beamStrength":4200,"deformLimitExpansion":1.08},')
+    w('        {"deformGroup":"taillight_L_break","deformationTriggerRatio":0.015,"deformSound":"event:>Destruction>Vehicle>Glass>glassbreaksound1","deformVolume":0.5},')
+    for a, b in (('tg2l', 'tg4'), ('tg3l', 'tg4')):
+        w(f'        ["{a}","{b}"],')
+    w('        {"deformGroup":"taillight_R_break","deformationTriggerRatio":0.015,"deformSound":"event:>Destruction>Vehicle>Glass>glassbreaksound1","deformVolume":0.5},')
+    for a, b in (('tg2r', 'tg4'), ('tg3r', 'tg4')):
+        w(f'        ["{a}","{b}"],')
+    w('        {"deformGroup":"chmsl_break","deformationTriggerRatio":0.02,"deformSound":"event:>Destruction>Vehicle>Glass>glassbreaksound1","deformVolume":0.4},')
+    w('        ["tg1l","tg2r"],')
+    w('        ["tg1r","tg2l"],')
+    w('        {"disableMeshBreaking":false,"disableTriangleBreaking":false,"deformLimitExpansion":"","deformGroup":"","deformationTriggerRatio":"","deformSound":"","deformVolume":""},')
+
     # Top roof hinges: ONLY tg1l and tg1r connect to chassis via |NORMAL beams
-    w('        {"beamSpring":320000,"beamDamp":35,"beamDeform":22000,"beamStrength":85000},')
+    w('        {"beamSpring":320000,"beamDamp":85,"beamDeform":22000,"beamStrength":85000},')
     w('        {"breakGroup":"tailgatehinge_L"},')
     for b in ('r6l', 'r7l', 'r5l', 'dp1l', 'r5', 'rt2l'):
         w(f'        ["tg1l","{b}"],')
@@ -169,14 +188,16 @@ def main():
     w('        ["tg4r","rt2r",{"boundZone":0.06}],')
     w('        {"breakGroup":""},')
 
-    # Non-blocking closed jamb cushion (engages only 1.5% past closed so it never fights the latch)
-    w('        {"beamType":"|SUPPORT","beamLongBound":6,"beamPrecompression":0.985},')
-    w('        {"beamSpring":45000,"beamDamp":60,"beamDeform":12000,"beamStrength":50000},')
-    w('        {"breakGroup":"tailgatehinge_L"},')
-    w('        ["tg4l","ru2l"],')
-    w('        {"breakGroup":"tailgatehinge_R"},')
-    w('        ["tg4r","ru2r"],')
-    w('        {"breakGroup":""},')
+    # Stiff inward |SUPPORT jamb stops (zero force when opening outward; prevents tailgate folding inside cabin in rear crashes)
+    w('        {"beamType":"|SUPPORT","beamLongBound":8,"beamShortBound":1.0,"beamPrecompression":0.985},')
+    w('        {"beamSpring":380000,"beamDamp":55,"beamDeform":18000,"beamStrength":250000},')
+    for a, b in (
+        ('tg4l', 'ru2l'), ('tg4r', 'ru2r'), ('tg4l', 'ru1l'), ('tg4r', 'ru1r'),
+        ('tg4', 'bh1'), ('tg4l', 'rs2l'), ('tg4r', 'rs2r'),
+        ('tg3l', 'rt1l'), ('tg3r', 'rt1r'), ('tg3l', 'bh1l'), ('tg3r', 'bh1r'), ('tg3', 'bh1'),
+        ('tg2l', 'r5l'), ('tg2r', 'r5r'), ('tg2', 'r5'),
+    ):
+        w(f'        ["{a}","{b}"],')
     w('        {"beamPrecompression":1,"beamType":"|NORMAL","beamLongBound":1.0,"beamShortBound":1.0},')
     w('    ],')
     w('    "triangles":[')

@@ -403,6 +403,9 @@ for pn in chain[1:]:
     has_cpl = any(isinstance(c, list) and c[0] == 'advancedCouplerControl' for c in parts[pn].get('controller', [])[1:])
     if not has_cpl: continue
     c_nodes = {r[0] for r in parts[pn].get('nodes', [])[1:] if isinstance(r, list)}
+    for srow in parts[pn].get('slots', [])[1:]:
+        if isinstance(srow, list) and len(srow) > 1 and srow[1] in parts:
+            c_nodes |= {r[0] for r in parts[srow[1]].get('nodes', [])[1:] if isinstance(r, list)}
     hinge_dirs = {}
     st_ = {}
     for r in parts[pn].get('beams', [])[1:]:

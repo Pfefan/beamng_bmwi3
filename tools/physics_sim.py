@@ -297,6 +297,9 @@ def run_closures(net, vehicle, duration=3.0):
             continue
         found += 1
         c_nodes = {row[0] for row, _ in iter_rows(part, 'nodes', 4)}
+        for srow in part.get('slots', [])[1:]:
+            if isinstance(srow, list) and len(srow) > 1 and srow[1] in vehicle['parts']:
+                c_nodes |= {row[0] for row, _ in iter_rows(vehicle['parts'][srow[1]], 'nodes', 4)}
         is_c = np.array([n in c_nodes for n in net.names], bool)
         # Hinge nodes: closure nodes joined to non-closure body nodes by a positive-spring |NORMAL beam
         hinges = set()
@@ -432,7 +435,7 @@ def run_crash(net, speed_kmh, side, overlap, duration):
 
     # occupant cell = nodes around the seats, far reference = the half of the car away from the wall
     along = net.x0[:, 1]
-    is_closure = np.array([n.startswith(('df', 'dr', 'tg', 'hd')) for n in net.names])
+    is_closure = np.array([n.startswith(('df', 'dr', 'tg', 'hd', 'bf', 'fn', 'mi')) for n in net.names])
     cell = (np.abs(along) < 0.9) & net.collides & ~is_closure
     cell_front, cell_rear = np.flatnonzero(cell & (along < -0.3)), np.flatnonzero(cell & (along > 0.3))
     far = (net.x0[:, axis] * direction < 0) & (net.mass > 0)

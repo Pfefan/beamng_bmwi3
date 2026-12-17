@@ -15,6 +15,7 @@ local anomTimer = 0
 local beamEventCount = 0
 local brokenCount = 0
 local deformedCount = 0
+local wobbleAudit = nil
 local ffbBuf = {t = 0, n = 0, ffb = {}, dL = {}, dR = {}, flS = {}, frS = {}, spdSum = 0, strSum = 0}
 
 local CLOSURES = {
@@ -445,10 +446,322 @@ local function stepClosureWatcher(dt)
   end
 end
 
+local beamMeta, zoneStats, bgTotal, bgBroken, bgFirstMs, dgTriggered = {}, {}, {}, {}, {}, {}
+local crashRec = {
+  active = false, done = false, t = 0, preSpd = 0, preBuf = {},
+  impactSpd = 0, peakG = 0, peakLongG = 0, peakLatG = 0,
+  peakGx = 0, peakGy = 0, minSpd = 999, reboundSpd = 0, tStopMs = 0,
+  lastEvents = 0, simTime = 0,
+}
+
+local function classifyZone(n1, n2)
+  local function tag(n)
+    if n:match("^bf") then return "bumper_F"
+    elseif n:match("^fn.*l$") then return "fender_FL"
+    elseif n:match("^fn.*r$") then return "fender_FR"
+    elseif n:match("^mi.*l$") then return "mirror_L"
+    elseif n:match("^mi.*r$") then return "mirror_R"
+    elseif n:match("^df.*l$") then return "door_FL"
+    elseif n:match("^df.*r$") then return "door_FR"
+    elseif n:match("^dr.*l$") then return "door_RL"
+    elseif n:match("^dr.*r$") then return "door_RR"
+    elseif n:match("^hd") then return "hood"
+    elseif n:match("^tg") then return "tailgate"
+    elseif n:match("^f[cbxut]") then return "front_crush"
+    elseif n:match("^r[cbxuts]") then return "rear_crush"
+    elseif n:match("^[fr][wkhm]") then return "suspension"
+    elseif n:match("^[ftsdb][1-5]") or n:match("^r[1-7]") or n:match("^c0") or n:match("^dw1") or n:match("^bh1") then return "cabin_cell"
+    else return "other" end
+  end
+  local z1, z2 = tag(n1), tag(n2)
+  if z1 ~= "cabin_cell" and z1 ~= "other" then return z1 end
+  if z2 ~= "cabin_cell" and z2 ~= "other" then return z2 end
+  return z1
+end
+
+local function spanShortPct(nA, nB)
+  local ca, cb = nodeByName[nA], nodeByName[nB]
+  if not ca or not cb or not spawnPos[nA] or not spawnPos[nB] then return 0, 0 end
+  local l0 = (spawnPos[nA] - spawnPos[nB]):length()
+  if l0 < 1e-4 then return 0, 0 end
+  local lc = (obj:getNodePosition(ca) - obj:getNodePosition(cb)):length()
+  local dMm = (l0 - lc) * 1000
+  return (1 - lc / l0) * 100, dMm
+end
+
+local function logCrashReport(prefix)
+  prefix = prefix or "CRASH"
+  if crashRec.active or crashRec.done then
+    local dir
+    if math.abs(crashRec.peakGy) >= math.abs(crashRec.peakGx) * 1.4 then
+      dir = crashRec.peakGy > 0 and "FRONT" or "REAR"
+    elseif math.abs(crashRec.peakGx) >= math.abs(crashRec.peakGy) * 1.4 then
+      dir = crashRec.peakGx > 0 and "RIGHT" or "LEFT"
+    else
+      dir = (crashRec.peakGy >= 0 and "FRONT-" or "REAR-") .. (crashRec.peakGx >= 0 and "RIGHT" or "LEFT")
+    end
+    log("I", "bmwi3_debug", string.format(
+      "%s_IMPACT  dir=%s spd=%.1fkm/h stop=%.0fms rebound=%.1fkm/h | peakG=%.1fg (long=%.1fg lat=%.1fg) | total broken=%d deformed=%d",
+      prefix, dir, crashRec.impactSpd, crashRec.tStopMs, crashRec.reboundSpd,
+      crashRec.peakG, crashRec.peakLongG, crashRec.peakLatG, brokenCount, deformedCount))
+  else
+    log("I", "bmwi3_debug", string.format("%s_IMPACT  snapshot | total broken=%d deformed=%d", prefix, brokenCount, deformedCount))
+  end
+
+  local flP, flMm = spanShortPct("f1l", "f5l")
+  local frP, frMm = spanShortPct("f1r", "f5r")
+  local rlP, rlMm = spanShortPct("r2l", "r5l")
+  local rrP, rrMm = spanShortPct("r2r", "r5r")
+  local wP, wMm = spanShortPct("s3l", "s3r")
+  local _, fCrushL = spanShortPct("fc1l", "f1l")
+  local _, fCrushR = spanShortPct("fc1r", "f1r")
+  local _, rCrushL = spanShortPct("rc1l", "f5l")
+  local _, rCrushR = spanShortPct("rc1r", "f5r")
+  log("I", "bmwi3_debug", string.format(
+    "%s_CELL    floorShort=L:%.1f%%(%.0fmm)/R:%.1f%%(%.0fmm) roofShort=L:%.1f%%(%.0fmm)/R:%.1f%%(%.0fmm) width=%.1f%%(%.0fmm) | frontCrush=L:%.0f/R:%.0fmm rearCrush=L:%.0f/R:%.0fmm",
+    prefix, flP, flMm, frP, frMm, rlP, rlMm, rrP, rrMm, wP, wMm, fCrushL, fCrushR, rCrushL, rCrushR))
+
+  local zOrder = {"bumper_F", "fender_FL", "fender_FR", "mirror_L", "mirror_R", "front_crush", "rear_crush", "cabin_cell", "hood", "tailgate", "door_FL", "door_FR", "door_RL", "door_RR", "suspension"}
+  local zParts = {}
+  for _, zn in ipairs(zOrder) do
+    local s = zoneStats[zn]
+    if s and (s.deformed > 0 or s.broken > 0) then
+      table.insert(zParts, string.format("%s(d=%d/b=%d)", zn, s.deformed, s.broken))
+    end
+  end
+  log("I", "bmwi3_debug", string.format("%s_ZONES   %s", prefix, #zParts > 0 and table.concat(zParts, " ") or "none"))
+
+  local bgList = {}
+  for bg, cnt in pairs(bgBroken) do
+    if cnt > 0 then
+      local tot = bgTotal[bg] or cnt
+      local tag = cnt >= tot and "DETACHED" or string.format("%d/%d", cnt, tot)
+      table.insert(bgList, string.format("%s(%s,%.0fms)", bg, tag, bgFirstMs[bg] or 0))
+    end
+  end
+  table.sort(bgList)
+  log("I", "bmwi3_debug", string.format("%s_DETACH  %s", prefix, #bgList > 0 and table.concat(bgList, " ") or "none"))
+
+  -- Combine native BeamNG beamstate.deformGroupDamage with our local trigger timestamps
+  local dgMap = {}
+  if beamstate and beamstate.deformGroupDamage then
+    for dg, info in pairs(beamstate.deformGroupDamage) do
+      if type(info) == "table" and (info.damage or 0) > 0 then
+        dgMap[dg] = dgTriggered[dg] or -1
+      end
+    end
+  end
+  for dg, ms in pairs(dgTriggered) do dgMap[dg] = ms end
+  local dgList = {}
+  for dg, ms in pairs(dgMap) do
+    if ms >= 0 then
+      table.insert(dgList, string.format("%s(%.0fms)", dg, ms))
+    else
+      table.insert(dgList, dg)
+    end
+  end
+  table.sort(dgList)
+  log("I", "bmwi3_debug", string.format("%s_GLASS   %s", prefix, #dgList > 0 and table.concat(dgList, " ") or "none"))
+
+  local cParts = {}
+  for _, def in ipairs(CLOSURES) do
+    local m = closureMetrics(def)
+    table.insert(cParts, string.format("%s=%s(%.1fdeg,st=%.1f%%)", def.id, m.state, m.angleDeg, m.maxStrainPct))
+  end
+  log("I", "bmwi3_debug", string.format("%s_CLOSURE %s", prefix, table.concat(cParts, " ")))
+end
+
+local function classifyNodePart(n)
+  if n:match("^bf") then return "bumper_F"
+  elseif n:match("^fn%d+l$") then return "fender_FL"
+  elseif n:match("^fn%d+r$") then return "fender_FR"
+  elseif n:match("^mi%d+l$") then return "mirror_L"
+  elseif n:match("^mi%d+r$") then return "mirror_R"
+  elseif n:match("^hd") then return "hood"
+  elseif n:match("^tg") then return "tailgate"
+  elseif n:match("^df%d+l") then return "door_FL"
+  elseif n:match("^df%d+r") then return "door_FR"
+  elseif n:match("^dr%d+l") then return "door_RL"
+  elseif n:match("^dr%d+r") then return "door_RR"
+  elseif n:match("^dsh") or n == "int_strw" then return "dash_steer"
+  elseif n:match("^sf") then return "seats_F"
+  elseif n:match("^f[cbuxtp]") or n:match("^fe") or n:match("^h[12]") then return "front_crush"
+  elseif n:match("^r[cbxuts]") then return "rear_crush"
+  elseif n:match("^[fr][wkhm]") then return "suspension"
+  elseif n:match("^[ftsdb][1-7]") or n:match("^r[1-7]") or n:match("^c0") or n:match("^dw1") or n:match("^bh1") or n:match("^dp1") or n:match("^q1") then return "cabin_cell"
+  else return nil end
+end
+
+local function startWobbleAudit(tag, duration)
+  wobbleAudit = { tag = tag or "WOBBLE", t = 0, dur = duration or 1.0, nodes = {} }
+end
+
+local function stepWobbleAudit(dt)
+  if not wobbleAudit then return end
+  wobbleAudit.t = wobbleAudit.t + dt
+  local refCid = nodeByName["t3"] or nodeByName["f3"]
+  local fwdCid = nodeByName["t1"] or nodeByName["f1"]
+  local leftCid = nodeByName["s3l"] or nodeByName["f3l"]
+  if not refCid or not fwdCid or not leftCid then wobbleAudit = nil; return end
+  local pRef = obj:getNodePosition(refCid)
+  local vRef = obj:getNodeVelocityVector(refCid)
+  local axY = (obj:getNodePosition(fwdCid) - pRef):normalized()
+  local axX = (obj:getNodePosition(leftCid) - pRef)
+  axX = (axX - axY * axX:dot(axY)):normalized()
+  local axZ = axX:cross(axY):normalized()
+
+  for name, cid in pairs(nodeByName) do
+    local part = classifyNodePart(name)
+    if part then
+      local p = obj:getNodePosition(cid) - pRef
+      local lx, ly, lz = p:dot(axX), p:dot(axY), p:dot(axZ)
+      local vr = obj:getNodeVelocityVector(cid) - vRef
+      local spd = vr:length()
+      local vz = vr:dot(axZ) + vr:dot(axX) + vr:dot(axY)
+      local st = wobbleAudit.nodes[name]
+      if not st then
+        wobbleAudit.nodes[name] = {
+          part = part, n = 1, sq = spd * spd, peak = spd,
+          minX = lx, maxX = lx, minY = ly, maxY = ly, minZ = lz, maxZ = lz,
+          lastSign = vz >= 0 and 1 or -1, zc = 0,
+        }
+      else
+        st.n = st.n + 1
+        st.sq = st.sq + spd * spd
+        if spd > st.peak then st.peak = spd end
+        if lx < st.minX then st.minX = lx elseif lx > st.maxX then st.maxX = lx end
+        if ly < st.minY then st.minY = ly elseif ly > st.maxY then st.maxY = ly end
+        if lz < st.minZ then st.minZ = lz elseif lz > st.maxZ then st.maxZ = lz end
+        local sg = vz >= 0 and 1 or -1
+        if sg ~= st.lastSign and math.abs(vz) > 0.03 then st.zc = st.zc + 1; st.lastSign = sg end
+      end
+    end
+  end
+
+  if wobbleAudit.t >= wobbleAudit.dur then
+    local byPart = {}
+    for name, st in pairs(wobbleAudit.nodes) do
+      local rms = math.sqrt(st.sq / math.max(1, st.n))
+      local dx, dy, dz = st.maxX - st.minX, st.maxY - st.minY, st.maxZ - st.minZ
+      local p2pMm = math.sqrt(dx * dx + dy * dy + dz * dz) * 1000
+      local hz = st.zc / (2 * wobbleAudit.t)
+      local cur = byPart[st.part]
+      if not cur or rms > cur.rms then
+        byPart[st.part] = { part = st.part, node = name, rms = rms, peak = st.peak, p2pMm = p2pMm, hz = hz }
+      end
+    end
+    local rows = {}
+    for _, r in pairs(byPart) do table.insert(rows, r) end
+    table.sort(rows, function(a, b) return a.rms > b.rms end)
+    local jelly, top = {}, {}
+    for i, r in ipairs(rows) do
+      local s = string.format("%s[%s:rms=%.2fm/s,p2p=%.1fmm,%.1fHz]", r.part, r.node, r.rms, r.p2pMm, r.hz)
+      if r.rms >= 0.08 or r.p2pMm >= 4.0 then table.insert(jelly, s) end
+      if i <= 6 then table.insert(top, s) end
+    end
+    local tag = wobbleAudit.tag
+    if #jelly > 0 then
+      log("W", "bmwi3_debug", string.format("%s_JELLY  (%d parts) %s", tag, #jelly, table.concat(jelly, " ")))
+    else
+      log("I", "bmwi3_debug", string.format("%s_OK     all parts calm | top: %s", tag, table.concat(top, " ")))
+    end
+    wobbleAudit = nil
+  end
+end
+
+local function inspectGlassMaterials()
+  if not obj or not obj.queueGameEngineLua then return end
+  obj:queueGameEngineLua([[
+    local names = {"bmwi3_glass_ws","bmwi3_windscreen_dmg","bmwi3_glass_dmg","bmwi3_lamp_dmg"}
+    for _, nm in ipairs(names) do
+      local m = scenetree.findObject(nm)
+      if m then
+        log("I", "bmwi3_debug", string.format(
+          "MAT_CHECK %-22s tr=%s blend=%s ds=%s invN=%s opF=%s opM=%s bcM=%s",
+          nm, tostring(m:getField("translucent",0)), tostring(m:getField("translucentBlendOp",0)),
+          tostring(m:getField("doubleSided",0)), tostring(m:getField("invertBackFaceNormals",0)),
+          tostring(m:getField("opacityFactor",0)), tostring(m:getField("opacityMap",0)),
+          tostring(m:getField("baseColorMap",0))))
+      else
+        log("W", "bmwi3_debug", "MAT_CHECK " .. nm .. " NOT FOUND in scenetree")
+      end
+    end
+  ]])
+end
+
+local function stepCrashRecorder(dt, spdKmh)
+  crashRec.simTime = crashRec.simTime + dt
+  -- Keep a ~0.35s rolling buffer of recent speeds so impact speed is accurate even if decel began 1-2 frames early
+  table.insert(crashRec.preBuf, spdKmh)
+  if #crashRec.preBuf > 18 then table.remove(crashRec.preBuf, 1) end
+  local gxG = (sensors and sensors.gx or 0) / 9.81
+  local gyG = (sensors and sensors.gy or 0) / 9.81
+  local horizG = math.sqrt(gxG * gxG + gyG * gyG)
+  local evNow = brokenCount + deformedCount
+  local evDelta = evNow - crashRec.lastEvents
+  crashRec.lastEvents = evNow
+
+  if not crashRec.active then
+    if (crashRec.cooldown or 0) > 0 then
+      crashRec.cooldown = crashRec.cooldown - dt
+      return
+    end
+    local triggered = horizG >= 9.0 or (horizG >= 5.0 and (spdKmh >= 18.0 or evDelta >= 5)) or (evDelta >= 5 and spawnAuditDone)
+    if triggered then
+      local preMax = spdKmh
+      for _, sp in ipairs(crashRec.preBuf) do if sp > preMax then preMax = sp end end
+      crashRec.active = true
+      crashRec.done = false
+      crashRec.t = 0
+      beamEventCount = 0
+      crashRec.impactSpd = preMax
+      crashRec.peakG = horizG
+      crashRec.peakLongG = math.abs(gyG)
+      crashRec.peakLatG = math.abs(gxG)
+      crashRec.peakGx = gxG
+      crashRec.peakGy = gyG
+      crashRec.minSpd = spdKmh
+      crashRec.reboundSpd = 0
+      crashRec.tStopMs = 0
+    end
+  else
+    crashRec.t = crashRec.t + dt
+    if horizG > crashRec.peakG then
+      crashRec.peakG = horizG
+      crashRec.peakGx = gxG
+      crashRec.peakGy = gyG
+    end
+    if math.abs(gyG) > crashRec.peakLongG then crashRec.peakLongG = math.abs(gyG) end
+    if math.abs(gxG) > crashRec.peakLatG then crashRec.peakLatG = math.abs(gxG) end
+    if spdKmh < crashRec.minSpd then
+      crashRec.minSpd = spdKmh
+      crashRec.tStopMs = crashRec.t * 1000
+    elseif crashRec.tStopMs > 0 and spdKmh > crashRec.reboundSpd then
+      crashRec.reboundSpd = spdKmh
+    end
+    if crashRec.t >= 1.2 then
+      crashRec.active = false
+      crashRec.done = true
+      crashRec.cooldown = 3.5
+      logCrashReport("CRASH")
+      inspectGlassMaterials()
+      startWobbleAudit("CRASH_WOBBLE", 1.0)
+    end
+  end
+end
+
 local function initData()
   nodeByName, spawnPos, beamByPair, refLen = {}, {}, {}, {}
   closureMeta, closureWatch = {}, {}
+  beamMeta, zoneStats, bgTotal, bgBroken, bgFirstMs, dgTriggered = {}, {}, {}, {}, {}, {}
+  crashRec = {
+    active = false, done = false, t = 0, preSpd = 0, preBuf = {},
+    impactSpd = 0, peakG = 0, peakLongG = 0, peakLatG = 0,
+    peakGx = 0, peakGy = 0, minSpd = 999, reboundSpd = 0, tStopMs = 0,
+    lastEvents = 0, simTime = 0,
+  }
   testRunner = nil
+  wobbleAudit = nil
   beamEventCount, brokenCount, deformedCount = 0, 0, 0
   spawnAuditDone, spawnTimer = false, 0
   summaryTimer, anomTimer = 0, 0
@@ -475,6 +788,15 @@ local function initData()
           beamByPair[k] = cid
           refLen[cid] = obj:getBeamRefLength(cid)
         end
+        local n1 = v.data.nodes[b.id1] and v.data.nodes[b.id1].name or ""
+        local n2 = v.data.nodes[b.id2] and v.data.nodes[b.id2].name or ""
+        local bg = (type(b.breakGroup) == "string" and b.breakGroup ~= "") and b.breakGroup or nil
+        local dg = (type(b.deformGroup) == "string" and b.deformGroup ~= "") and b.deformGroup or nil
+        beamMeta[cid] = {
+          zone = classifyZone(n1, n2), bg = bg, dg = dg,
+          trig = tonumber(b.deformationTriggerRatio) or 0.02,
+        }
+        if bg then bgTotal[bg] = (bgTotal[bg] or 0) + 1 end
       end
     end
   end
@@ -506,23 +828,46 @@ local function initData()
   battery = energyStorage and energyStorage.getStorage("mainBattery") or nil
   resetBench()
   initialized = true
-  log("I", "bmwi3_debug", "READY | console commands (Vehicle Lua): bmwi3_debug.check() | bmwi3_debug.testClosures() | bmwi3_debug.testClosure('tailgate') | bmwi3_debug.summary() | bmwi3_debug.resetBench()")
+  log("I", "bmwi3_debug", "READY | console commands (Vehicle Lua): bmwi3_debug.check() | bmwi3_debug.crashReport() | bmwi3_debug.wobble() | bmwi3_debug.checkGlass() | bmwi3_debug.testClosures() | bmwi3_debug.summary()")
+  inspectGlassMaterials()
 end
 
 local function onBeamBroke(id, energy)
   brokenCount = brokenCount + 1
-  if beamEventCount > 40 or not v or not v.data or not v.data.beams then return end
+  local meta = beamMeta[id]
+  if meta then
+    local zs = zoneStats[meta.zone]
+    if not zs then zs = {deformed = 0, broken = 0}; zoneStats[meta.zone] = zs end
+    zs.broken = zs.broken + 1
+    if meta.bg then
+      bgBroken[meta.bg] = (bgBroken[meta.bg] or 0) + 1
+      if not bgFirstMs[meta.bg] then bgFirstMs[meta.bg] = crashRec.active and (crashRec.t * 1000) or 0 end
+    end
+    if meta.dg and not dgTriggered[meta.dg] then
+      dgTriggered[meta.dg] = crashRec.active and (crashRec.t * 1000) or 0
+    end
+  end
+  if beamEventCount > 15 or not v or not v.data or not v.data.beams then return end
   local b = v.data.beams[id]
   if not b then return end
   local n1 = v.data.nodes[b.id1] and v.data.nodes[b.id1].name or tostring(b.id1)
   local n2 = v.data.nodes[b.id2] and v.data.nodes[b.id2].name or tostring(b.id2)
   beamEventCount = beamEventCount + 1
-  log("W", "bmwi3_debug", string.format("BEAM_BROKE %s - %s (energy=%.0f)", n1, n2, energy or 0))
+  log("W", "bmwi3_debug", string.format("BEAM_BROKE %s - %s (energy=%.0f bg=%s)", n1, n2, energy or 0, meta and meta.bg or "-"))
 end
 
 local function onBeamDeformed(id, ratio)
   deformedCount = deformedCount + 1
-  if beamEventCount > 40 or not v or not v.data or not v.data.beams then return end
+  local meta = beamMeta[id]
+  if meta then
+    local zs = zoneStats[meta.zone]
+    if not zs then zs = {deformed = 0, broken = 0}; zoneStats[meta.zone] = zs end
+    zs.deformed = zs.deformed + 1
+    if meta.dg and not dgTriggered[meta.dg] and math.abs(1 - (ratio or 1)) >= meta.trig then
+      dgTriggered[meta.dg] = crashRec.active and (crashRec.t * 1000) or 0
+    end
+  end
+  if beamEventCount > 15 or not v or not v.data or not v.data.beams then return end
   local b = v.data.beams[id]
   if not b then return end
   local n1 = v.data.nodes[b.id1] and v.data.nodes[b.id1].name or tostring(b.id1)
@@ -531,7 +876,10 @@ local function onBeamDeformed(id, ratio)
     n1:match("^r[td]r") or n2:match("^r[td]r") or
     n1:match("^d[fr]") or n2:match("^d[fr]") or
     n1:match("^tg") or n2:match("^tg") or
-    n1:match("^hd") or n2:match("^hd")
+    n1:match("^hd") or n2:match("^hd") or
+    n1:match("^bf") or n2:match("^bf") or
+    n1:match("^fn") or n2:match("^fn") or
+    n1:match("^mi") or n2:match("^mi")
   if interesting then
     beamEventCount = beamEventCount + 1
     log("W", "bmwi3_debug", string.format("BEAM_DEFORM %s - %s (ratio=%.4f)", n1, n2, ratio or 0))
@@ -561,6 +909,8 @@ local function updateGFX(dt)
     local vel = obj:getVelocity()
     local spdMs = vel:length()
     local spdKmh = spdMs * 3.6
+    stepCrashRecorder(dt, spdKmh)
+    stepWobbleAudit(dt)
     local thr = electrics.values.throttle or 0
     local brk = electrics.values.brake or 0
 
@@ -650,7 +1000,7 @@ local function updateGFX(dt)
     bench.maxRearCamb = math.max(bench.maxRearCamb, math.abs(rlCamb), math.abs(rrCamb))
 
     anomTimer = anomTimer + dt
-    if anomTimer >= 0.5 then
+    if anomTimer >= 0.5 and spdKmh > 1.5 then
       if math.abs(flSteer) > 46 or math.abs(frSteer) > 46 or math.abs(flCamb) > 16 or math.abs(frCamb) > 16 then
         anomTimer = 0
         log("W", "bmwi3_debug", string.format(
@@ -710,11 +1060,15 @@ local function updateGFX(dt)
 end
 
 M.onInit = function() pcall(initData) end
-M.reset = function() pcall(initData) end
+M.onReset = function() pcall(initData) end
+M.reset = M.onReset
 M.updateGFX = updateGFX
 M.onBeamBroke = onBeamBroke
 M.onBeamDeformed = onBeamDeformed
 M.check = function() pcall(logFullCheck, "CHECK") end
+M.crashReport = function() pcall(logCrashReport, "REPORT") end
+M.wobble = function(dur) pcall(startWobbleAudit, "WOBBLE", tonumber(dur) or 1.0) end
+M.checkGlass = function() pcall(inspectGlassMaterials) end
 M.testClosures = function() pcall(startClosureTest, nil) end
 M.testClosure = function(id) pcall(startClosureTest, id) end
 M.summary = function() pcall(logSummary, "SUMMARY") end
