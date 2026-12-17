@@ -20,13 +20,13 @@ import numpy as np
 
 # zone -> beamSpring [N/m], beamDamp [Ns/m], beamDeform [N], node weight before mass balancing [kg]
 ZONES = {
-    'skin':  dict(spring=0.7e6, damp=60,  deform=5000,  weight=1.8),
+    'skin':  dict(spring=0.7e6, damp=60,  deform=5000,  weight=2.5),
     'crush': dict(spring=2.2e6, damp=120, deform=19000, weight=3.0),
     'side':  dict(spring=2.2e6, damp=110, deform=22000, weight=3.5),
-    'sill':  dict(spring=3.0e6, damp=130, deform=30000, weight=5.0),
-    'green': dict(spring=2.0e6, damp=100, deform=30000, weight=2.6),
-    'frame': dict(spring=3.0e6, damp=130, deform=31000, weight=4.2),
-    'cell':  dict(spring=4.0e6, damp=130, deform=90000, weight=5.0),
+    'sill':  dict(spring=3.0e6, damp=130, deform=30000, weight=10.0),
+    'green': dict(spring=1.5e6, damp=90,  deform=30000, weight=3.2),
+    'frame': dict(spring=3.0e6, damp=130, deform=31000, weight=7.0),
+    'cell':  dict(spring=4.0e6, damp=130, deform=90000, weight=10.0),
 }
 ZONE_ORDER = list(ZONES)            # weakest first: a beam takes the weaker zone of its two nodes
 # beam class -> (beamDeform factor, beamSpring factor)
@@ -305,3 +305,20 @@ def anchors(point, count=5, pool=None, min_distance=0.08, min_spread=0.35):
             break
         chosen.append(extra)
     return chosen
+
+
+def trigger_base_translation(pts, r, x, y, target_pt, size_xyz):
+    """Local baseTranslation placing a triggers2 box centered on target_pt (BeamNG vz = vy x vx)."""
+    o = np.array(pts[r], float)
+    vx = np.array(pts[x], float) - o
+    vx /= np.linalg.norm(vx)
+    vy = np.array(pts[y], float) - o
+    vy -= np.dot(vy, vx) * vx
+    vy /= np.linalg.norm(vy)
+    vz = np.cross(vy, vx)
+    d = np.array(target_pt, float) - o
+    return (
+        float(np.dot(d, vx) - size_xyz[0] / 2),
+        float(np.dot(d, vy) - size_xyz[1] / 2),
+        float(np.dot(d, vz) - size_xyz[2] / 2),
+    )

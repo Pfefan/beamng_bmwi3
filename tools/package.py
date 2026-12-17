@@ -12,10 +12,10 @@ art_files = []
 if os.path.isdir(ART):
     for root_dir, dirs_, fnames in os.walk(ART):
         for fn in fnames:
-            if fn.endswith(('.dae', '.json', '.dds', '.png', '.jpg')):
+            if fn.endswith(('.dae', '.json', '.dds', '.png', '.jpg')) and fn != 'base_materials.json':
                 art_files.append(os.path.join(root_dir, fn))
 lua_files = []
-include_debug = os.environ.get('BMWI3_DEBUG_LUA') == '1'
+include_debug = os.environ.get('BMWI3_DEBUG_LUA', '1') != '0'
 if os.path.isdir(LUA):
     for root_dir, dirs_, fnames in os.walk(LUA):
         for fn in fnames:

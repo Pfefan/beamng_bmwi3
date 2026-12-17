@@ -34,11 +34,18 @@ def _point_segment_distance(p, a, b):
 
 DOOR_OPENING_INTERIOR = {f'{p}{i}{s}' for p in ('d', 'b') for i in (2, 3, 4) for s in ('l', 'r')}
 DOOR_OPENING_RING = {f'{p}{i}{s}' for p in ('s', 'd', 'b') for i in range(1, 6) for s in ('l', 'r')} | {f'r{i}{s}' for i in range(2, 6) for s in ('l', 'r')}
+DOOR_JAMB_NO_SELFCOLLISION = {f's{i}{s}' for i in range(1, 6) for s in ('l', 'r')} | {f'{p}{i}{s}' for p in ('d', 'b') for i in (1, 5) for s in ('l', 'r')}
+TAILGATE_OPENING_INTERIOR = {'g1', 'g1l', 'g1r', 'g2', 'g2l', 'g2r', 'r7', 'r7l', 'r7r'}
+HOOD_OPENING_INTERIOR = {'h1', 'h1l', 'h1r', 'h2', 'h2l', 'h2r'}
+CLOSURE_OPENING_INTERIOR = DOOR_OPENING_INTERIOR | TAILGATE_OPENING_INTERIOR | HOOD_OPENING_INTERIOR
 
 
-def door_opening_triangles():
-    """Chassis side-panel triangles covered by the opening doors (doors carry outer collision instead)."""
-    return {t for t in TRIANGLES if any(n in DOOR_OPENING_INTERIOR for n in t) and all(n in DOOR_OPENING_RING for n in t)}
+def closure_opening_triangles():
+    """Chassis outer faces covered by opening doors, tailgate, and hood (moving panels carry collision instead)."""
+    door_tris = {t for t in TRIANGLES if any(n in DOOR_OPENING_INTERIOR for n in t) and all(n in DOOR_OPENING_RING for n in t)}
+    tail_tris = {t for t in TRIANGLES if any(n in TAILGATE_OPENING_INTERIOR for n in t)}
+    hood_tris = {t for t in TRIANGLES if any(n in HOOD_OPENING_INTERIOR for n in t)}
+    return door_tris | tail_tris | hood_tris
 
 
 def wheel_well_triangles():
@@ -110,6 +117,8 @@ def main():
     w('        ["bmwi3_door_FR","bmwi3_door_FR","Front Right Door"],')
     w('        ["bmwi3_door_RL","bmwi3_door_RL","Rear Left Coach Door"],')
     w('        ["bmwi3_door_RR","bmwi3_door_RR","Rear Right Coach Door"],')
+    w('        ["bmwi3_tailgate","bmwi3_tailgate","Rear Tailgate"],')
+    w('        ["bmwi3_hood","bmwi3_hood","Front Frunk Hood"],')
     w('    ],')
     w('    "controller":[["fileName"],["vehicleController",{}]],')
     w('    "refNodes":[')
@@ -121,7 +130,7 @@ def main():
     w('        {"collision":true},{"frictionCoef":0.6},{"group":"bmwi3_chassis"},')
     by_kind = defaultdict(list)
     for name in NODES:
-        self_col = (name in SKIN_NODES) and (name not in DOOR_OPENING_INTERIOR)
+        self_col = (name in SKIN_NODES) and (name not in (CLOSURE_OPENING_INTERIOR | DOOR_JAMB_NO_SELFCOLLISION))
         by_kind[(NODE_ZONES[name] in PLASTIC_ZONES, self_col)].append(name)
     for (plastic, skin), names in sorted(by_kind.items()):
         material = '|NM_PLASTIC' if plastic else '|NM_METAL'
@@ -148,12 +157,12 @@ def main():
     w('        ["id1:","id2:","id3:"],')
     w('        {"dragCoef":10},{"groundModel":"metal"},{"triangleType":"NORMALTYPE"},')
     wells = wheel_well_triangles()
-    door_open = door_opening_triangles()
-    noncol = wells | door_open
+    closure_open = closure_opening_triangles()
+    noncol = wells | closure_open
     for a, b, c in TRIANGLES:
         if (a, b, c) not in noncol:
             w(f'        ["{a}","{b}","{c}"],')
-    # Keep wheel-arch and door-opening faces for aero drag without colliding against tires or hinged doors.
+    # Keep wheel-arch and closure-opening faces for aero drag without colliding against tires or hinged panels.
     w('        {"triangleType":"NONCOLLIDABLE"},')
     for a, b, c in TRIANGLES:
         if (a, b, c) in noncol:
@@ -165,7 +174,7 @@ def main():
     open(OUT, 'w').write('\n'.join(out) + '\n')
     light, heavy = min(weights.values()), max(weights.values())
     print(f'{len(NODES)} nodes, {len(BEAMS)} beams, {len(TRIANGLES)} triangles '
-          f'({len(wells)} wheel-well + {len(door_open)} door-opening non-collidable); '
+          f'({len(wells)} wheel-well + {len(closure_open)} closure-opening non-collidable); '
           f'body {body_mass:.1f} kg, node weights {light:.2f}..{heavy:.2f} kg')
 
 

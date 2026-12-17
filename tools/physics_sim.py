@@ -76,16 +76,16 @@ class Network:
             length = math.dist(nodes[a][0], nodes[b][0])
             damp = number(o.get('beamDamp'), 580.0)
             rebound = number(o.get('beamDampRebound'), damp)
-            short = number(o.get('shortBoundRange'), number(o.get('beamShortBound'), 1.0) * length)
-            long_ = number(o.get('longBoundRange'), number(o.get('beamLongBound'), 1.0) * length)
+            rest = length * number(o.get('beamPrecompression'), 1.0) + number(o.get('precompressionRange'), 0.0)
+            short = number(o.get('shortBoundRange'), number(o.get('beamShortBound'), 1.0) * rest)
+            long_ = number(o.get('longBoundRange'), number(o.get('beamLongBound'), 1.0) * rest)
             rows.append((index[a], index[b], kind, length,
-                         number(o.get('beamSpring'), 4300000.0), damp,
-                         length * number(o.get('beamPrecompression'), 1.0) + number(o.get('precompressionRange'), 0.0),
+                         number(o.get('beamSpring'), 4300000.0), damp, rest,
                          number(o.get('beamDeform'), 220000.0), number(o.get('beamStrength'), math.inf),
                          number(o.get('deformLimitExpansion'), math.inf),
                          rebound, number(o.get('beamDampFast'), damp), number(o.get('beamDampReboundFast'), rebound),
                          number(o.get('beamDampVelocitySplit'), math.inf),
-                         length - short, length + long_,
+                         rest - short, rest + long_,
                          number(o.get('beamLimitSpring'), 0.0), number(o.get('beamLimitDamp'), 0.0)))
         cols = list(zip(*rows))
         self.a, self.b, self.kind = (np.array(c, int) for c in cols[:3])
@@ -316,10 +316,15 @@ def run_closures(net, vehicle, duration=3.0):
         cfg = part.get(couplers[0], {})
         hdr = cfg['couplerNodes'][0]
         row = cfg['couplerNodes'][1]
+        c1 = net.index[row[hdr.index('cid1')]]
+        c2 = net.index[row[hdr.index('cid2')]]
+        catch_r = float(row[hdr.index('couplingStartRadius')])
         f1 = net.index[row[hdr.index('forceCid1')]]
         f2 = net.index[row[hdr.index('forceCid2')]]
         open_mag = float(cfg.get('openForceMagnitude', 0.0))
         open_dur = float(cfg.get('openForceDuration', 0.0))
+        close_mag = float(cfg.get('closeForceMagnitude', 0.0))
+        close_dur = float(cfg.get('closeForceDuration', 0.0))
 
         r0 = net.x0[f2] - p0
         r_perp0 = r0 - np.dot(r0, u) * u
@@ -333,17 +338,30 @@ def run_closures(net, vehicle, duration=3.0):
             all_ok = False
             continue
 
-        # Simulate closure nodes with body held rigid
+        # Phase 0: closed-state static preload check (coupler locked: c2 pinned to c1)
         sub = _slice_network(net, is_c[net.a] | is_c[net.b])
+        is_c_free = is_c.copy()
+        is_c_free[c2] = False
+        s0 = State(sub)
+        for _ in range(int(0.5 / DT)):
+            force = beam_forces(sub, s0)
+            force[is_c_free, 2] -= sub.mass[is_c_free] * GRAVITY
+            s0.v[is_c_free] += DT * force[is_c_free] / sub.mass[is_c_free, None]
+            s0.x[is_c_free] += DT * s0.v[is_c_free]
+        rest_disp_mm = float(np.linalg.norm(s0.x[is_c] - sub.x0[is_c], axis=1).max() * 1000.0) if np.isfinite(s0.x[is_c]).all() else 9999.0
+
+        # Phase 1: open and settle with body held rigid
         s = State(sub)
         u_open = u * torque_sign
         ref_perp = r_perp0 / lever
         ref_tang = np.cross(u_open, ref_perp)
         peak_deg = 0.0
         final_deg = 0.0
+        late_angles = []
         diverged = False
         steps = int(duration / DT)
         open_steps = int(open_dur / DT)
+        late_start = int(max(0.0, duration - 0.5) / DT)
         for k in range(steps):
             force = beam_forces(sub, s)
             if k < open_steps and open_mag > 0:
@@ -361,12 +379,41 @@ def run_closures(net, vehicle, duration=3.0):
                 ang = math.degrees(math.atan2(float(np.dot(rp, ref_tang)), float(np.dot(rp, ref_perp))))
                 peak_deg = max(peak_deg, ang)
                 final_deg = ang
+                if k >= late_start:
+                    late_angles.append(ang)
+        late_ptp = float(np.ptp(late_angles)) if late_angles else 999.0
+
+        # Phase 2: close from settled open state and verify latch reaches couplingStartRadius
+        close_min_dist = float(np.linalg.norm(s.x[c2] - s.x[c1]))
+        close_steps = int(max(close_dur + 0.6, 1.5) / DT)
+        close_force_steps = int(close_dur / DT)
+        if not diverged and close_mag > 0:
+            for k in range(close_steps):
+                force = beam_forces(sub, s)
+                if k < close_force_steps:
+                    dv = s.x[f1] - s.x[f2]
+                    force[f2] += close_mag * dv / max(float(np.linalg.norm(dv)), 1e-6)
+                force[is_c, 2] -= sub.mass[is_c] * GRAVITY
+                s.v[is_c] += DT * force[is_c] / sub.mass[is_c, None]
+                s.x[is_c] += DT * s.v[is_c]
+                if not np.isfinite(s.x[is_c]).all():
+                    diverged = True
+                    break
+                d_latch = float(np.linalg.norm(s.x[c2] - s.x[c1]))
+                if d_latch < close_min_dist:
+                    close_min_dist = d_latch
+                if d_latch <= catch_r:
+                    break
+
         rebound = peak_deg - final_deg
         broken = int((~s.alive).sum())
-        ok = (not diverged) and broken == 0 and peak_deg >= 15.0 and final_deg >= 15.0
+        latched = close_min_dist <= catch_r
+        ok = ((not diverged) and broken == 0 and rest_disp_mm < 10.0
+              and peak_deg >= 15.0 and final_deg >= 15.0 and late_ptp < 4.0 and latched)
         status = 'PASS' if ok else 'FAIL'
         print(f'{status} {pn:18s} hinges=({net.names[h0]},{net.names[h1]}) lever={lever:.2f}m | '
-              f'peak={peak_deg:5.1f}deg final={final_deg:5.1f}deg rebound={rebound:4.1f}deg broken={broken}')
+              f'rest={rest_disp_mm:4.1f}mm peak={peak_deg:5.1f}deg final={final_deg:5.1f}deg ptp={late_ptp:4.1f}deg '
+              f'close_d={close_min_dist:.3f}m(<= {catch_r:.2f}m) broken={broken}')
         if not ok:
             all_ok = False
     print(f'closures checked: {found}')
@@ -385,8 +432,8 @@ def run_crash(net, speed_kmh, side, overlap, duration):
 
     # occupant cell = nodes around the seats, far reference = the half of the car away from the wall
     along = net.x0[:, 1]
-    is_door = np.array([n.startswith(('df', 'dr')) for n in net.names])
-    cell = (np.abs(along) < 0.9) & net.collides & ~is_door
+    is_closure = np.array([n.startswith(('df', 'dr', 'tg', 'hd')) for n in net.names])
+    cell = (np.abs(along) < 0.9) & net.collides & ~is_closure
     cell_front, cell_rear = np.flatnonzero(cell & (along < -0.3)), np.flatnonzero(cell & (along > 0.3))
     far = (net.x0[:, axis] * direction < 0) & (net.mass > 0)
     far_mass = net.mass[far]

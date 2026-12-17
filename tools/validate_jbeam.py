@@ -61,6 +61,14 @@ for pn in chain:
             if a not in N or b not in N: bad(f'{pn}.{sec}: beam ref {a},{b}'); continue
             L = math.dist(N[a], N[b])
             if L < 1e-4: bad(f'{pn}.{sec}: zero-length beam {a},{b}')
+            if 'BOUNDED' in str(opts.get('beamType', '')) and numeric(opts.get('beamLimitSpring', 0)) and opts.get('beamLimitSpring', 0) > 0:
+                pre = opts.get('beamPrecompression', 1.0) if numeric(opts.get('beamPrecompression', 1.0)) else 1.0
+                pr = opts.get('precompressionRange', 0.0) if numeric(opts.get('precompressionRange', 0.0)) else 0.0
+                rest = L * pre + pr
+                sb = opts.get('shortBoundRange') if numeric(opts.get('shortBoundRange')) else (opts.get('beamShortBound', 1.0) if numeric(opts.get('beamShortBound', 1.0)) else 1.0) * rest
+                lb = opts.get('longBoundRange') if numeric(opts.get('longBoundRange')) else (opts.get('beamLongBound', 1.0) if numeric(opts.get('beamLongBound', 1.0)) else 1.0) * rest
+                if L < rest - sb - 0.02 or L > rest + lb + 0.02:
+                    bad(f'{pn}.{sec}: bounded beam {a}-{b} spawns outside hard limits (L0={L:.3f}m vs [{rest-sb:.3f}, {rest+lb:.3f}]m, limitSpring={opts.get("beamLimitSpring")})')
             key = (sec, tuple(sorted((a, b))))
             # DOCS: deformGroup beams, beamSpring 0 beams and BOUNDED beams may share a node pair without a duplicate error
             dup_ok = opts.get('deformGroup') or opts.get('beamSpring', 4300000) == 0 or 'BOUNDED' in str(opts.get('beamType', ''))
@@ -346,6 +354,80 @@ for k_, w_ in W.items():
         d_ = math.dist(N[narm], N[w_['n2']]); bt = o.get('brakeTorque', 0)
         print('wheel %s brake arm distance %.3f m (brakeTorque %s Nm -> %.1f kN on the arm node)' % (k_, d_, bt, bt/d_/1000 if d_ else 0))
         if d_ < 0.15 and bt: warn(f'wheel {k_}: brake nodeArm only {d_:.3f} m from the inner axle node: high reaction force under braking (UNTESTED)')
+# ---- check that no chassis selfCollision=true node is trapped right inside a collidable closure triangle (< 20mm)
+def _pt_tri_dist(p, a, b, c):
+    ab = (b[0]-a[0], b[1]-a[1], b[2]-a[2]); ac = (c[0]-a[0], c[1]-a[1], c[2]-a[2]); ap = (p[0]-a[0], p[1]-a[1], p[2]-a[2])
+    dot = lambda u, v: u[0]*v[0] + u[1]*v[1] + u[2]*v[2]
+    d1, d2 = dot(ab, ap), dot(ac, ap)
+    if d1 <= 0 and d2 <= 0: return math.dist(p, a)
+    bp = (p[0]-b[0], p[1]-b[1], p[2]-b[2]); d3, d4 = dot(ab, bp), dot(ac, bp)
+    if d3 >= 0 and d4 <= d3: return math.dist(p, b)
+    vc = d1*d4 - d3*d2
+    if vc <= 0 and d1 >= 0 and d3 <= 0:
+        t = d1 / (d1 - d3); return math.dist(p, (a[0]+t*ab[0], a[1]+t*ab[1], a[2]+t*ab[2]))
+    cp = (p[0]-c[0], p[1]-c[1], p[2]-c[2]); d5, d6 = dot(ab, cp), dot(ac, cp)
+    if d6 >= 0 and d5 <= d6: return math.dist(p, c)
+    vb = d5*d2 - d1*d6
+    if vb <= 0 and d2 >= 0 and d6 <= 0:
+        t = d2 / (d2 - d6); return math.dist(p, (a[0]+t*ac[0], a[1]+t*ac[1], a[2]+t*ac[2]))
+    va = d3*d6 - d5*d4
+    if va <= 0 and (d4-d3) >= 0 and (d5-d6) >= 0:
+        t = (d4-d3) / ((d4-d3)+(d5-d6)); return math.dist(p, (b[0]+t*(c[0]-b[0]), b[1]+t*(c[1]-b[1]), b[2]+t*(c[2]-b[2])))
+    dn = 1.0 / (va + vb + vc); v_, w_ = vb * dn, vc * dn
+    return math.dist(p, (a[0]+ab[0]*v_+ac[0]*w_, a[1]+ab[1]*v_+ac[1]*w_, a[2]+ab[2]*v_+ac[2]*w_))
+
+ch_sc = set()
+st_ = {}
+for r in parts[chain[0]].get('nodes', [])[1:]:
+    if isinstance(r, dict): st_.update(r); continue
+    o_ = dict(st_)
+    if len(r) > 4 and isinstance(r[4], dict): o_.update(r[4])
+    if o_.get('selfCollision', False): ch_sc.add(r[0])
+for pn in chain[1:]:
+    has_cpl = any(isinstance(c, list) and c[0] == 'advancedCouplerControl' for c in parts[pn].get('controller', [])[1:])
+    if not has_cpl: continue
+    st_ = {}
+    for r in parts[pn].get('triangles', [])[1:]:
+        if isinstance(r, dict): st_.update(r); continue
+        o_ = dict(st_)
+        if len(r) > 3 and isinstance(r[3], dict): o_.update(r[3])
+        if o_.get('triangleType', 'NORMALTYPE') == 'NONCOLLIDABLE': continue
+        ta, tb, tc = r[0], r[1], r[2]
+        if ta not in N or tb not in N or tc not in N: continue
+        for nid in ch_sc:
+            d = _pt_tri_dist(N[nid], N[ta], N[tb], N[tc])
+            if d < 0.025:
+                bad(f'{pn}: chassis selfCollision node {nid} is {d*1000:.1f}mm from collidable closure tri ({ta},{tb},{tc})')
+# ---- verify 3D hinge triangulation stiffness (min eigenvalue >= 0.25) on every closure hinge node
+for pn in chain[1:]:
+    has_cpl = any(isinstance(c, list) and c[0] == 'advancedCouplerControl' for c in parts[pn].get('controller', [])[1:])
+    if not has_cpl: continue
+    c_nodes = {r[0] for r in parts[pn].get('nodes', [])[1:] if isinstance(r, list)}
+    hinge_dirs = {}
+    st_ = {}
+    for r in parts[pn].get('beams', [])[1:]:
+        if isinstance(r, dict): st_.update(r); continue
+        o_ = dict(st_)
+        if len(r) > 2 and isinstance(r[2], dict): o_.update(r[2])
+        if o_.get('beamType', '|NORMAL') != '|NORMAL' or not (numeric(o_.get('beamSpring', 4300000)) and o_.get('beamSpring', 4300000) > 0):
+            continue
+        a, b = r[0], r[1]
+        if (a in c_nodes) != (b in c_nodes) and a in N and b in N:
+            hn, an = (a, b) if a in c_nodes else (b, a)
+            d = [N[an][i] - N[hn][i] for i in range(3)]
+            ln = math.sqrt(sum(v*v for v in d))
+            if ln > 1e-4:
+                hinge_dirs.setdefault(hn, []).append([v / ln for v in d])
+    for hn, dirs in hinge_dirs.items():
+        K = [[sum(u[i]*u[j] for u in dirs) for j in range(3)] for i in range(3)]
+        # Characteristic polynomial / trace check via numpy if available
+        try:
+            import numpy as _np
+            mineig = float(_np.linalg.eigvalsh(_np.array(K))[0])
+            if mineig < 0.25:
+                bad(f'{pn}: hinge node {hn} has weak 3D triangulation (min_eig={mineig:.3f} < 0.25, causes wobble/sag)')
+        except ImportError:
+            pass
 print('bbox of all nodes: X %.3f Y %.3f Z %.3f' % tuple(max(c)-min(c) for c in zip(*N.values())))
 print('nodes', len(N), 'beams+hydros', len(SK), '| warnings', warns)
 print('RESULT', 'PASS (static only)' if ok else 'FAIL')

@@ -15,30 +15,31 @@ O=$ROOT/build/generated
 ART=$ROOT/build/art
 mkdir -p "$O" "$ART"
 
-# Optional one-shot re-export of DAEs from the FBX.
+# Optional one-shot re-export of DAEs and textures.
 if [ "$1" = "--reexport" ]; then
-    python3 "$ROOT/scripts/export_i3_parts.py" || {
-        echo "ERROR: FBX export failed. Did you put 2014_BMW_i3_LOW.fbx in assets/?" >&2
+    EXPORTER="$ROOT/scripts/export_meshes.local.py"
+    [ -f "$EXPORTER" ] || EXPORTER="$ROOT/scripts/export_i3_parts.py"
+    python3 "$EXPORTER" || {
+        echo "ERROR: mesh export failed." >&2
         exit 1
     }
 fi
 
-# Sanity: warn if no DAEs exist (the mod would have no visual meshes).
 if ! ls "$ART"/*.dae >/dev/null 2>&1; then
-    echo "WARNING: no .dae files in $ART. Run 'sh tools/export.sh' (or build.sh --reexport) first." >&2
-    echo "         Continuing anyway — the mod will load but show no body, wheels, or interior." >&2
+    echo "WARNING: no .dae files in $ART. Run 'sh tools/build.sh --reexport' first." >&2
 fi
-# Sanity: warn if no textures in art/ (the materials json references them).
-if ! ls "$ART"/*.jpg >/dev/null 2>&1; then
-    echo "WARNING: no .jpg textures in $ART. Copy the 8 JPGs that ship with the FBX into build/art/." >&2
+if ! ls "$ART"/textures/*.png >/dev/null 2>&1; then
+    echo "WARNING: no textures in $ART/textures. Run 'sh tools/build.sh --reexport' first." >&2
 fi
 
 rm -rf "$O"; mkdir -p "$O"
-J="$O/bmwi3_chassis.jbeam $O/bmwi3_suspension_F.jbeam $O/bmwi3_suspension_R.jbeam $O/bmwi3_drivetrain.jbeam $O/bmwi3_interior.jbeam $O/bmwi3_doors.jbeam $O/bmwi3_dse.jbeam $O/bmwi3_body.jbeam"
+J="$O/bmwi3_chassis.jbeam $O/bmwi3_suspension_F.jbeam $O/bmwi3_suspension_R.jbeam $O/bmwi3_drivetrain.jbeam $O/bmwi3_interior.jbeam $O/bmwi3_doors.jbeam $O/bmwi3_tailgate.jbeam $O/bmwi3_hood.jbeam $O/bmwi3_dse.jbeam $O/bmwi3_body.jbeam"
 python3 gen_suspension.py "$O" > "$O/kinematics_report.txt"
 python3 gen_drivetrain.py "$O" > "$O/drivetrain_report.txt"
 python3 gen_interior.py "$O" > "$O/interior_report.txt"
 python3 gen_doors.py "$O" > "$O/doors_report.txt"
+python3 gen_tailgate.py "$O" > "$O/tailgate_report.txt"
+python3 gen_hood.py "$O" > "$O/hood_report.txt"
 python3 gen_dse.py "$O" > "$O/dse_report.txt"
 python3 gen_chassis.py "$O/bmwi3_chassis.jbeam"
 python3 gen_body.py "$O" > "$O/body_report.txt"
@@ -62,7 +63,7 @@ run_gate() {
     fi
 }
 run_gate drop "$O/sim_drop.txt" 4 python3 physics_sim.py drop $J
-run_gate closures "$O/sim_closures.txt" 12 python3 physics_sim.py closures $J
+run_gate closures "$O/sim_closures.txt" 14 python3 physics_sim.py closures $J
 run_gate crash "$O/sim_crash.txt" 7 python3 physics_sim.py crash --speed 50 --max-restitution 0.35 --max-cell-strain 0.05 $J
 pc_count=$(ls "$O"/*.pc 2>/dev/null | wc -l)
 if [ "$pc_count" -gt 1 ]; then

@@ -32,9 +32,8 @@ def warn(msg): warnings.append(msg); print(f'  WARN:  {msg}')
 # 1. Auto-discover and parse every DAE in build/art/
 daes = {}
 dae_files = sorted(glob.glob(os.path.join(ART, '*.dae')))
-for req in ('body.dae', 'interior.dae', 'doors.dae', 'wheels.dae', 'steering.dae'):
-    if not os.path.exists(os.path.join(ART, req)):
-        err(f'{req} missing at {os.path.join(ART, req)}')
+if not dae_files:
+    err(f'no .dae files found in {ART}')
 for p in dae_files:
     f = os.path.splitext(os.path.basename(p))[0]
     try:

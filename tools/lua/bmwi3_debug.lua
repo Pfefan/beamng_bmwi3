@@ -1,16 +1,64 @@
 local M = {}
 
 local nodeByName = {}
+local spawnPos = {}
 local beamByPair = {}
 local refLen = {}
 local motor = nil
 local battery = nil
 
 local initialized = false
+local spawnAuditDone = false
+local spawnTimer = 0
 local summaryTimer = 0
 local anomTimer = 0
 local beamEventCount = 0
+local brokenCount = 0
+local deformedCount = 0
 local ffbBuf = {t = 0, n = 0, ffb = {}, dL = {}, dR = {}, flS = {}, frS = {}, spdSum = 0, strSum = 0}
+
+local CLOSURES = {
+  {
+    id = "door_FL", ctrl = "door_FL_coupler", h0 = "df1l", h1 = "df7l", edge = "df6l", bref = "t3",
+    watchPairs = {{"df6l", "d4l"}, {"df9l", "b4l"}, {"df14ll", "d4l"}},
+    panelNodes = {"df1l","df2l","df3l","df4l","df5l","df6l","df7l","df8l","df9l","df10l","df11l"},
+    minOpen = 20, maxOpen = 80,
+  },
+  {
+    id = "door_FR", ctrl = "door_FR_coupler", h0 = "df1r", h1 = "df7r", edge = "df6r", bref = "t3",
+    watchPairs = {{"df6r", "d4r"}, {"df9r", "b4r"}, {"df14rr", "d4r"}},
+    panelNodes = {"df1r","df2r","df3r","df4r","df5r","df6r","df7r","df8r","df9r","df10r","df11r"},
+    minOpen = 20, maxOpen = 80,
+  },
+  {
+    id = "door_RL", ctrl = "door_RL_coupler", h0 = "dr3l", h1 = "dr9l", edge = "dr4l", bref = "t3",
+    watchPairs = {{"dr4l", "d3l"}, {"dr7l", "b3l"}, {"dr14ll", "s3l"}},
+    panelNodes = {"dr1l","dr2l","dr3l","dr4l","dr5l","dr6l","dr7l","dr8l","dr9l","dr10l","dr11l"},
+    minOpen = 20, maxOpen = 80,
+  },
+  {
+    id = "door_RR", ctrl = "door_RR_coupler", h0 = "dr3r", h1 = "dr9r", edge = "dr4r", bref = "t3",
+    watchPairs = {{"dr4r", "d3r"}, {"dr7r", "b3r"}, {"dr14rr", "s3r"}},
+    panelNodes = {"dr1r","dr2r","dr3r","dr4r","dr5r","dr6r","dr7r","dr8r","dr9r","dr10r","dr11r"},
+    minOpen = 20, maxOpen = 80,
+  },
+  {
+    id = "tailgate", ctrl = "tailgateCoupler", h0 = "tg1l", h1 = "tg1r", edge = "tg4", bref = "rc1",
+    watchPairs = {{"tg4", "rb3"}, {"tg3l", "rt2l"}, {"tg3r", "rt2r"}, {"tg4l", "ru2l"}, {"tg4r", "ru2r"}},
+    panelNodes = {"tg1l","tg1","tg1r","tg2l","tg2","tg2r","tg3l","tg3","tg3r","tg4l","tg4","tg4r"},
+    minOpen = 55, maxOpen = 95,
+  },
+  {
+    id = "hood", ctrl = "hoodCatchCoupler", h0 = "hd1l", h1 = "hd1r", edge = "hd3", bref = "fc1",
+    watchPairs = {{"hd3", "fb3"}, {"hd2l", "fu2l"}, {"hd2r", "fu2r"}, {"hd3l", "fu1l"}, {"hd3r", "fu1r"}},
+    panelNodes = {"hd1l","hd1","hd1r","hd2l","hd2","hd2r","hd3l","hd3","hd3r"},
+    minOpen = 35, maxOpen = 70,
+  },
+}
+
+local closureMeta = {}
+local closureWatch = {}
+local testRunner = nil
 
 local function resetFfbBuf()
   ffbBuf = {t = 0, n = 0, ffb = {}, dL = {}, dR = {}, flS = {}, frS = {}, spdSum = 0, strSum = 0}
@@ -18,6 +66,11 @@ end
 
 local function pairKey(a, b)
   return a < b and (a .. ":" .. b) or (b .. ":" .. a)
+end
+
+local function safeNodePos(name)
+  local cid = nodeByName[name]
+  return cid and obj:getNodePosition(cid) or nil
 end
 
 local function beamLenMm(nameA, nameB)
@@ -47,6 +100,97 @@ local function stats1d(arr)
     prev = d
   end
   return hi - lo, math.sqrt(sq / n), zc
+end
+
+local function signedHingeAngleDeg(pH0, pH1, pRef, pEdge)
+  local u = pH1 - pH0
+  local uLen = u:length()
+  if uLen < 1e-6 then return 0 end
+  u = u / uLen
+  local rRef = pRef - pH0
+  rRef = rRef - u * rRef:dot(u)
+  local rEdge = pEdge - pH0
+  rEdge = rEdge - u * rEdge:dot(u)
+  local l1, l2 = rRef:length(), rEdge:length()
+  if l1 < 1e-6 or l2 < 1e-6 then return 0 end
+  rRef, rEdge = rRef / l1, rEdge / l2
+  local sinA = rRef:cross(rEdge):dot(u)
+  local cosA = rRef:dot(rEdge)
+  return math.deg(math.atan2(sinA, cosA))
+end
+
+local function wrapDeg(d)
+  while d > 180 do d = d - 360 end
+  while d < -180 do d = d + 360 end
+  return d
+end
+
+local function getCouplerState(ctrlName)
+  local c = controller and controller.getController(ctrlName) or nil
+  if not c then return "MISSING", nil end
+  local st = (c.getGroupState and c.getGroupState()) or c.groupState or "unknown"
+  return tostring(st), c
+end
+
+local function closureMetrics(def)
+  local st, ctrl = getCouplerState(def.ctrl)
+  local pH0, pH1 = safeNodePos(def.h0), safeNodePos(def.h1)
+  local pEdge, pRef = safeNodePos(def.edge), safeNodePos(def.bref)
+  local angleDeg = 0
+  if pH0 and pH1 and pEdge and pRef and closureMeta[def.id] then
+    local liveA = signedHingeAngleDeg(pH0, pH1, pRef, pEdge)
+    angleDeg = math.abs(wrapDeg(liveA - closureMeta[def.id].ang0))
+  end
+
+  local maxDispMm = 0
+  local worstPair = ""
+  for _, pair in ipairs(def.watchPairs) do
+    local pA, pB = safeNodePos(pair[1]), safeNodePos(pair[2])
+    local sA, sB = spawnPos[pair[1]], spawnPos[pair[2]]
+    if pA and pB and sA and sB then
+      local dMm = math.abs((pA - pB):length() - (sA - sB):length()) * 1000
+      if dMm > maxDispMm then
+        maxDispMm = dMm
+        worstPair = pair[1] .. "-" .. pair[2]
+      end
+    end
+  end
+
+  local baseVel = obj:getVelocity()
+  local maxJitterMs = 0
+  for _, nn in ipairs(def.panelNodes) do
+    local cid = nodeByName[nn]
+    if cid then
+      local nv = obj:getNodeVelocityVector(cid)
+      local spd = (nv - baseVel):length()
+      if spd > maxJitterMs then maxJitterMs = spd end
+    end
+  end
+
+  local maxStrainPct = 0
+  local pSet = closureMeta[def.id] and closureMeta[def.id].panelBeams or {}
+  for _, cid in ipairs(pSet) do
+    local rl = refLen[cid]
+    if rl and rl > 1e-4 then
+      local stPct = math.abs(obj:getBeamLength(cid) / rl - 1) * 100
+      if stPct > maxStrainPct then maxStrainPct = stPct end
+    end
+  end
+
+  -- Measure edge vertical sag/wobble along vehicle up-axis relative to lower hinge (tracks Z-axis door wobble)
+  local zDeltaMm = 0
+  if pH0 and pEdge and closureMeta[def.id] then
+    local up = obj:getDirectionVectorUp()
+    local liveDz = (pEdge - pH0):dot(up)
+    zDeltaMm = (liveDz - closureMeta[def.id].dz0) * 1000
+  end
+
+  return {
+    state = st, ctrl = ctrl, angleDeg = angleDeg,
+    maxDispMm = maxDispMm, worstPair = worstPair,
+    jitterMs = maxJitterMs, maxStrainPct = maxStrainPct,
+    zDeltaMm = zDeltaMm,
+  }
 end
 
 local bench = {}
@@ -81,15 +225,6 @@ local function resetBench()
   }
 end
 
-local function pairKey(a, b)
-  return a < b and (a .. ":" .. b) or (b .. ":" .. a)
-end
-
-local function safeNodePos(name)
-  local cid = nodeByName[name]
-  return cid and obj:getNodePosition(cid) or nil
-end
-
 local function wheelAngles(inName, outName, isLeft)
   local pIn, pOut = safeNodePos(inName), safeNodePos(outName)
   if not pIn or not pOut then return 0, 0 end
@@ -114,6 +249,60 @@ local function beamRatio(nameA, nameB)
   return obj:getBeamLength(cid) / refLen[cid]
 end
 
+local function logFullCheck(tag)
+  if not initialized then return end
+  tag = tag or "CHECK"
+  local stats = obj.calcBeamStats and obj:calcBeamStats() or {}
+  local totalKg = stats.total_weight or 0
+  local wheelKg = stats.wheel_weight or 0
+  local chassisKg = stats.chassis_weight or (totalKg - wheelKg)
+
+  local wLoads = {}
+  if wheels and wheels.wheels then
+    for _, w in pairs(wheels.wheels) do
+      if w.name then
+        wLoads[w.name] = math.abs(w.downForce or 0)
+      end
+    end
+  end
+  local flSteer, flCamb = wheelAngles("fw1l", "fw1ll", true)
+  local frSteer, frCamb = wheelAngles("fw1r", "fw1rr", false)
+  local rlToe, rlCamb = wheelAngles("rw1l", "rw1ll", true)
+  local rrToe, rrCamb = wheelAngles("rw1r", "rw1rr", false)
+
+  log("I", "bmwi3_debug", string.format(
+    "%s_MASS total=%.1fkg (chassis=%.1f wheels=%.1f) | loads(N) FL=%.0f FR=%.0f RL=%.0f RR=%.0f | align FL(s=%.1f c=%.1f) FR(s=%.1f c=%.1f) RL(t=%.2f c=%.1f) RR(t=%.2f c=%.1f)",
+    tag, totalKg, chassisKg, wheelKg,
+    wLoads.FL or 0, wLoads.FR or 0, wLoads.RL or 0, wLoads.RR or 0,
+    flSteer, flCamb, frSteer, frCamb, rlToe, rlCamb, rrToe, rrCamb))
+
+  local ctrlNames = {"vehicleController", "door_FL_coupler", "door_FR_coupler", "door_RL_coupler", "door_RR_coupler", "tailgateCoupler", "hoodCatchCoupler"}
+  local missing = {}
+  for _, cn in ipairs(ctrlNames) do
+    if not (controller and controller.getController(cn)) then table.insert(missing, cn) end
+  end
+  local ptOk = (motor ~= nil and battery ~= nil)
+  log(#missing == 0 and ptOk and "I" or "W", "bmwi3_debug", string.format(
+    "%s_CTRL motor=%s battery=%s missingControllers=%s | beams broken=%d deformed=%d",
+    tag, motor and "OK" or "MISSING", battery and "OK" or "MISSING",
+    #missing == 0 and "none" or table.concat(missing, ","), brokenCount, deformedCount))
+
+  local issues = 0
+  for _, def in ipairs(CLOSURES) do
+    local m = closureMetrics(def)
+    local closedWarn = (m.state == "attached" and (m.maxDispMm > 12.0 or m.angleDeg > 2.5 or m.maxStrainPct > 1.5))
+    local jitterWarn = m.jitterMs > 0.15
+    local ok = (m.state ~= "MISSING") and (not closedWarn) and (not jitterWarn)
+    if not ok then issues = issues + 1 end
+    log(ok and "I" or "W", "bmwi3_debug", string.format(
+      "%s_CLOSURE %-8s %s | state=%-9s ang=%5.1fdeg disp=%5.1fmm(%s) jitter=%.3fm/s strain=%.2f%%",
+      tag, def.id, ok and "OK  " or "WARN", m.state, m.angleDeg, m.maxDispMm, m.worstPair, m.jitterMs, m.maxStrainPct))
+  end
+  log(issues == 0 and brokenCount == 0 and "I" or "W", "bmwi3_debug", string.format(
+    "%s_VERDICT %s (closureIssues=%d broken=%d deformed=%d)",
+    tag, (issues == 0 and brokenCount == 0) and "PASS" or "WARN", issues, brokenCount, deformedCount))
+end
+
 local function logSummary(tag)
   if not initialized then return end
   local curKwh = battery and (battery.storedEnergy / 3600000) or 0
@@ -132,16 +321,150 @@ local function logSummary(tag)
     kwhPer100, estRange, capKwh > 0 and (curKwh / capKwh * 100) or 0))
 end
 
+local function startClosureTest(filterId)
+  local queue = {}
+  for _, def in ipairs(CLOSURES) do
+    if not filterId or def.id == filterId then table.insert(queue, def) end
+  end
+  if #queue == 0 then
+    log("W", "bmwi3_debug", "testClosure: unknown id '" .. tostring(filterId) .. "' (valid: door_FL, door_FR, door_RL, door_RR, tailgate, hood)")
+    return
+  end
+  testRunner = {
+    queue = queue, idx = 1, phase = "start", timer = 0,
+    passed = 0, total = #queue,
+    restDispMm = 0, peakDeg = 0, lateAngles = {}, maxOtherJitter = 0, closeTime = nil,
+  }
+  log("I", "bmwi3_debug", string.format("TEST_CLOSURES_START count=%d (keep vehicle stationary)", #queue))
+end
+
+local function stepTestRunner(dt)
+  if not testRunner then return end
+  local tr = testRunner
+  local def = tr.queue[tr.idx]
+  if not def then
+    log(tr.passed == tr.total and "I" or "W", "bmwi3_debug",
+      string.format("TEST_CLOSURES_DONE passed=%d/%d broken=%d", tr.passed, tr.total, brokenCount))
+    testRunner = nil
+    return
+  end
+
+  local m = closureMetrics(def)
+  tr.timer = tr.timer + dt
+
+  if tr.phase == "start" then
+    if not m.ctrl then
+      log("E", "bmwi3_debug", string.format("TEST_CLOSURE %-8s FAIL (missing controller %s)", def.id, def.ctrl))
+      tr.idx = tr.idx + 1
+      tr.timer = 0
+      return
+    end
+    tr.restDispMm = m.maxDispMm
+    tr.peakDeg = m.angleDeg
+    tr.lateAngles = {}
+    tr.maxOtherJitter = 0
+    tr.closeTime = nil
+    m.ctrl.toggleGroup()
+    tr.phase = "opening"
+    tr.timer = 0
+  elseif tr.phase == "opening" then
+    if m.angleDeg > tr.peakDeg then tr.peakDeg = m.angleDeg end
+    if tr.timer >= 1.8 then table.insert(tr.lateAngles, m.angleDeg) end
+    for _, odef in ipairs(CLOSURES) do
+      if odef.id ~= def.id then
+        local om = closureMetrics(odef)
+        if om.jitterMs > tr.maxOtherJitter then tr.maxOtherJitter = om.jitterMs end
+      end
+    end
+    if tr.timer >= 2.6 then
+      tr.settledDeg = m.angleDeg
+      tr.openPtp = select(1, stats1d(tr.lateAngles))
+      m.ctrl.toggleGroup()
+      tr.phase = "closing"
+      tr.timer = 0
+    end
+  elseif tr.phase == "closing" then
+    if m.state == "attached" and not tr.closeTime then
+      tr.closeTime = tr.timer
+    end
+    if (tr.closeTime and tr.timer >= tr.closeTime + 0.5) or tr.timer >= 2.8 then
+      local latched = (m.state == "attached")
+      local openOk = (tr.settledDeg >= def.minOpen and tr.peakDeg <= def.maxOpen and tr.openPtp < 5.0)
+      local restOk = (tr.restDispMm < 12.0 and m.maxDispMm < 12.0)
+      local ok = latched and openOk and restOk
+      if ok then tr.passed = tr.passed + 1 end
+      log(ok and "I" or "W", "bmwi3_debug", string.format(
+        "TEST_CLOSURE %-8s %s | rest=%.1fmm open(peak=%.1fdeg set=%.1fdeg ptp=%.1fdeg) close=%s(%.2fs endDisp=%.1fmm) otherJitter=%.2fm/s",
+        def.id, ok and "PASS" or "FAIL",
+        tr.restDispMm, tr.peakDeg, tr.settledDeg, tr.openPtp,
+        latched and "LATCHED" or m.state, tr.closeTime or tr.timer, m.maxDispMm, tr.maxOtherJitter))
+      tr.idx = tr.idx + 1
+      tr.phase = "start"
+      tr.timer = 0
+    end
+  end
+end
+
+local function stepClosureWatcher(dt)
+  if testRunner then return end
+  for _, def in ipairs(CLOSURES) do
+    local w = closureWatch[def.id]
+    local m = closureMetrics(def)
+    if w then
+      if m.state ~= w.lastState then
+        log("I", "bmwi3_debug", string.format(
+          "CLOSURE_EVENT %-8s %s -> %s | ang=%.1fdeg disp=%.1fmm(%s) jitter=%.2fm/s",
+          def.id, w.lastState, m.state, m.angleDeg, m.maxDispMm, m.worstPair, m.jitterMs))
+        if w.lastState == "attached" and m.state ~= "attached" then
+          w.peakDeg = m.angleDeg
+          w.zSamples = {m.zDeltaMm}
+          w.settleTimer = 0
+        elseif m.state == "attached" then
+          w.settleTimer = nil
+        end
+        w.lastState = m.state
+      elseif w.settleTimer then
+        w.settleTimer = w.settleTimer + dt
+        if m.angleDeg > w.peakDeg then w.peakDeg = m.angleDeg end
+        if w.zSamples then table.insert(w.zSamples, m.zDeltaMm) end
+        if w.settleTimer >= 2.5 then
+          if def.id:sub(1, 5) == "door_" then
+            local zPtp = w.zSamples and select(1, stats1d(w.zSamples)) or 0
+            log("I", "bmwi3_debug", string.format(
+              "CLOSURE_OPEN  %-8s peak=%.1fdeg settled=%.1fdeg zSag=%.1fmm zWobble=%.1fmm strain=%.2f%% jitter=%.2fm/s",
+              def.id, w.peakDeg, m.angleDeg, m.zDeltaMm, zPtp, m.maxStrainPct, m.jitterMs))
+          else
+            log("I", "bmwi3_debug", string.format(
+              "CLOSURE_OPEN  %-8s peak=%.1fdeg settled=%.1fdeg strain=%.2f%% jitter=%.2fm/s",
+              def.id, w.peakDeg, m.angleDeg, m.maxStrainPct, m.jitterMs))
+          end
+          w.settleTimer = nil
+        end
+      end
+    end
+  end
+end
+
 local function initData()
-  nodeByName, beamByPair, refLen = {}, {}, {}
-  beamEventCount = 0
-  summaryTimer = 0
-  anomTimer = 0
+  nodeByName, spawnPos, beamByPair, refLen = {}, {}, {}, {}
+  closureMeta, closureWatch = {}, {}
+  testRunner = nil
+  beamEventCount, brokenCount, deformedCount = 0, 0, 0
+  spawnAuditDone, spawnTimer = false, 0
+  summaryTimer, anomTimer = 0, 0
   resetFfbBuf()
 
   if v and v.data and v.data.nodes then
     for cid, n in pairs(v.data.nodes) do
-      if type(n) == "table" and n.name then nodeByName[n.name] = cid end
+      if type(n) == "table" and n.name then
+        nodeByName[n.name] = cid
+        if n.pos and n.pos.x then
+          spawnPos[n.name] = vec3(n.pos.x, n.pos.y, n.pos.z)
+        else
+          local p = obj:getNodePosition(cid)
+          if p then spawnPos[n.name] = vec3(p.x, p.y, p.z) end
+        end
+      end
     end
   end
   if v and v.data and v.data.beams then
@@ -156,15 +479,39 @@ local function initData()
     end
   end
 
+  for _, def in ipairs(CLOSURES) do
+    local pSet = {}
+    for _, nn in ipairs(def.panelNodes) do
+      if nodeByName[nn] then pSet[nodeByName[nn]] = true end
+    end
+    local pBeams = {}
+    if v and v.data and v.data.beams then
+      for cid, b in pairs(v.data.beams) do
+        if type(b) == "table" and pSet[b.id1] and pSet[b.id2] then
+          table.insert(pBeams, cid)
+        end
+      end
+    end
+    local ang0, dz0 = 0, 0
+    if spawnPos[def.h0] and spawnPos[def.h1] and spawnPos[def.bref] and spawnPos[def.edge] then
+      ang0 = signedHingeAngleDeg(spawnPos[def.h0], spawnPos[def.h1], spawnPos[def.bref], spawnPos[def.edge])
+      dz0 = spawnPos[def.edge].z - spawnPos[def.h0].z
+    end
+    closureMeta[def.id] = {ang0 = ang0, dz0 = dz0, panelBeams = pBeams}
+    local st = getCouplerState(def.ctrl)
+    closureWatch[def.id] = {lastState = st, peakDeg = 0, settleTimer = nil}
+  end
+
   motor = powertrain and powertrain.getDevice("rearMotor") or nil
   battery = energyStorage and energyStorage.getStorage("mainBattery") or nil
   resetBench()
   initialized = true
-  log("I", "bmwi3_debug", "READY | auto-benchmarks: 0-60/0-100, 100-0 brake, peak kW/Nm/regen/latG, kWh/100km | commands: bmwi3_debug.summary(), bmwi3_debug.resetBench()")
+  log("I", "bmwi3_debug", "READY | console commands (Vehicle Lua): bmwi3_debug.check() | bmwi3_debug.testClosures() | bmwi3_debug.testClosure('tailgate') | bmwi3_debug.summary() | bmwi3_debug.resetBench()")
 end
 
 local function onBeamBroke(id, energy)
-  if beamEventCount > 30 or not v or not v.data or not v.data.beams then return end
+  brokenCount = brokenCount + 1
+  if beamEventCount > 40 or not v or not v.data or not v.data.beams then return end
   local b = v.data.beams[id]
   if not b then return end
   local n1 = v.data.nodes[b.id1] and v.data.nodes[b.id1].name or tostring(b.id1)
@@ -174,12 +521,18 @@ local function onBeamBroke(id, energy)
 end
 
 local function onBeamDeformed(id, ratio)
-  if beamEventCount > 30 or not v or not v.data or not v.data.beams then return end
+  deformedCount = deformedCount + 1
+  if beamEventCount > 40 or not v or not v.data or not v.data.beams then return end
   local b = v.data.beams[id]
   if not b then return end
   local n1 = v.data.nodes[b.id1] and v.data.nodes[b.id1].name or tostring(b.id1)
   local n2 = v.data.nodes[b.id2] and v.data.nodes[b.id2].name or tostring(b.id2)
-  if n1:match("^[fr][wkms]") or n2:match("^[fr][wkms]") or n1:match("^r[td]r") or n2:match("^r[td]r") then
+  local interesting = n1:match("^[fr][wkms]") or n2:match("^[fr][wkms]") or
+    n1:match("^r[td]r") or n2:match("^r[td]r") or
+    n1:match("^d[fr]") or n2:match("^d[fr]") or
+    n1:match("^tg") or n2:match("^tg") or
+    n1:match("^hd") or n2:match("^hd")
+  if interesting then
     beamEventCount = beamEventCount + 1
     log("W", "bmwi3_debug", string.format("BEAM_DEFORM %s - %s (ratio=%.4f)", n1, n2, ratio or 0))
   end
@@ -188,6 +541,17 @@ end
 local function updateGFX(dt)
   if not initialized or dt <= 0 then return end
   local ok, err = pcall(function()
+    if not spawnAuditDone then
+      spawnTimer = spawnTimer + dt
+      if spawnTimer >= 1.5 then
+        spawnAuditDone = true
+        logFullCheck("SPAWN")
+      end
+    end
+
+    stepTestRunner(dt)
+    stepClosureWatcher(dt)
+
     local pos = obj:getPosition()
     local dPos = vec3(pos.x - bench.lastPos.x, pos.y - bench.lastPos.y, pos.z - bench.lastPos.z)
     local stepM = dPos:length()
@@ -266,7 +630,6 @@ local function updateGFX(dt)
       if decelG > bench.brakePeakG then bench.brakePeakG = decelG end
       if spdKmh < 1.0 then
         local stopM = vec3(pos.x - bench.brakeStartPos.x, pos.y - bench.brakeStartPos.y, 0):length()
-        -- Scale linearly by (100 / v0)^2 so a 97 km/h start normalizes cleanly to 100-0 m
         local norm100 = stopM * (100 / bench.brakeStartSpeed) ^ 2
         log("I", "bmwi3_debug", string.format(
           "BENCH_BRAKE from=%.1fkm/h dist=%.1fm (norm100=%.1fm, real ~36.5m) | peakDecel=%.2fg",
@@ -277,7 +640,7 @@ local function updateGFX(dt)
       end
     end
 
-    -- Quiet suspension health guard
+    -- Suspension health guard
     local flSteer, flCamb = wheelAngles("fw1l", "fw1ll", true)
     local frSteer, frCamb = wheelAngles("fw1r", "fw1rr", false)
     local rlToe, rlCamb = wheelAngles("rw1l", "rw1ll", true)
@@ -317,10 +680,10 @@ local function updateGFX(dt)
         local avgSpd = ffbBuf.spdSum / n
         local avgStr = ffbBuf.strSum / n
         local ffbP2P, ffbRms, ffbZc = stats1d(ffbBuf.ffb)
-        local dLP2P, _, _ = stats1d(ffbBuf.dL)
-        local dRP2P, _, _ = stats1d(ffbBuf.dR)
-        local flSP2P, _, _ = stats1d(ffbBuf.flS)
-        local frSP2P, _, _ = stats1d(ffbBuf.frS)
+        local dLP2P = select(1, stats1d(ffbBuf.dL))
+        local dRP2P = select(1, stats1d(ffbBuf.dR))
+        local flSP2P = select(1, stats1d(ffbBuf.flS))
+        local frSP2P = select(1, stats1d(ffbBuf.frS))
         local ffbHz = ffbZc / (2 * ffbBuf.t)
         local ray16Hz = 16 * ((avgSpd / 3.6) / (2 * math.pi * 0.3498))
         if ffbP2P > 2.0 then
@@ -351,6 +714,9 @@ M.reset = function() pcall(initData) end
 M.updateGFX = updateGFX
 M.onBeamBroke = onBeamBroke
 M.onBeamDeformed = onBeamDeformed
+M.check = function() pcall(logFullCheck, "CHECK") end
+M.testClosures = function() pcall(startClosureTest, nil) end
+M.testClosure = function(id) pcall(startClosureTest, id) end
 M.summary = function() pcall(logSummary, "SUMMARY") end
 M.resetBench = function() pcall(resetBench); log("I", "bmwi3_debug", "benchmarks reset") end
 

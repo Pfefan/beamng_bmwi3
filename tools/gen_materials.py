@@ -1,160 +1,153 @@
 #!/usr/bin/env python3
-"""Generates main.materials.json for the BMW i3 mod.
+"""Generates main.materials.json for all bmwi3_* materials exported into build/art/*.dae."""
+import copy, glob, json, os, re, sys
 
-Session 13 CRITICAL FIX: the mapTo names now match the DAE material names
-EXACTLY (clean FBX names: "CarPaint", not "CarPaint Material"). The old
-" Material" suffix caused every lookup to fail in game:
-    [NO-MATERIAL] Unable to find material mapping to: CarPaint in unknown
-
-All 41 FBX materials are covered + a "defaultmaterial" alias. Texture wiring
-follows the FBX Material->Texture connections:
-    ExteriorOST.jpg      -> GlassTextured (window trim), LogoDFS (badges)
-    PlasticRecycledDFS   -> intPlasticRecycle
-    LeatherBMP.jpg       -> intLeatherLt
-    FabricDFS.jpg        -> intFabric
-    InteriorDFS.jpg      -> intTexButtons, intTexDevices
-    PatternDFS.jpg       -> intSatellites
-    WheelBMP.jpg         -> WheelLogo, WheelBrakeDisk
-    (LightsBMP/Carpet textures are bump-only in the FBX -> plain colors here)
-
-Run: python3 gen_materials.py <outdir>       Output: <outdir>/main.materials.json
-"""
-import sys, os, json
-
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+ART = os.path.join(ROOT, 'build', 'art')
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 
-# stage-0 PBR properties per material (clean FBX names!)
-S = {
-    # ---- exterior paint / trim ----
-    "CarPaint": {  # BMW i3 launch colour "Solar Orange"
-        "baseColorFactor": [0.82, 0.36, 0.10, 1],
-        "metallicFactor": 0.15, "roughnessFactor": 0.35,
-    },
-    "CarPaintBlack": {"baseColorFactor": [0.015, 0.015, 0.016, 1], "metallicFactor": 0.0, "roughnessFactor": 0.4},
-    "Plastic": {"baseColorFactor": [0.13, 0.13, 0.13, 1], "metallicFactor": 0.0, "roughnessFactor": 0.75},
-    "PlasticDkPlain": {"baseColorFactor": [0.09, 0.09, 0.09, 1], "metallicFactor": 0.0, "roughnessFactor": 0.8},
-    "BlackPlain": {"baseColorFactor": [0.02, 0.02, 0.02, 1], "metallicFactor": 0.0, "roughnessFactor": 0.9},
-    # ---- metals ----
-    "Chrome": {"baseColorFactor": [0.85, 0.86, 0.88, 1], "metallicFactor": 1.0, "roughnessFactor": 0.08},
-    "Aluminum": {"baseColorFactor": [0.66, 0.67, 0.69, 1], "metallicFactor": 0.9, "roughnessFactor": 0.35},
-    "ChromeLightsBump": {"baseColorFactor": [0.75, 0.76, 0.78, 1], "metallicFactor": 1.0, "roughnessFactor": 0.12},
-    # ---- glass (translucent) ----
-    "GlassWinds": {"baseColorFactor": [0.62, 0.70, 0.74, 1], "metallicFactor": 1.0, "roughnessFactor": 0.05,
-                   "opacityFactor": 0.35},
-    "GlassTextured": { 
-        "baseColorMap": "/vehicles/bmwi3/art/ExteriorOST_glass.jpg",
-        "metallicFactor": 0.25, "roughnessFactor": 0.2, "opacityFactor": 0.6,
-    },
-    "GlassLights": {"baseColorFactor": [0.80, 0.83, 0.86, 1], "metallicFactor": 1.0, "roughnessFactor": 0.05,
-                    "opacityFactor": 0.45},
-    "GlassLightsDkBump": {"baseColorFactor": [0.22, 0.23, 0.25, 1], "metallicFactor": 1.0, "roughnessFactor": 0.1,
-                          "opacityFactor": 0.75},
-    "GlassLightsLtBump": {"baseColorFactor": [0.88, 0.90, 0.92, 1], "metallicFactor": 1.0, "roughnessFactor": 0.05,
-                          "opacityFactor": 0.5},
-    "GlassRed": {"baseColorFactor": [0.65, 0.04, 0.02, 1], "metallicFactor": 1.0, "roughnessFactor": 0.08,
-                 "opacityFactor": 0.7},
-    "GlassLightsLamp": {"baseColorFactor": [0.92, 0.93, 0.9, 1], "metallicFactor": 1.0, "roughnessFactor": 0.05,
-                        "opacityFactor": 0.6},
-    "HdLightsLens": {"baseColorFactor": [0.90, 0.92, 0.94, 1], "metallicFactor": 1.0, "roughnessFactor": 0.04,
-                     "opacityFactor": 0.4},
-    "HdLightsLens_low": {"baseColorFactor": [0.98, 0.98, 1.0, 1], "emissiveFactor": [0.96, 0.97, 1.0],
-                         "emissiveIntensityNits": 12000, "roughnessFactor": 0.1},
-    "HdLightsLens_high": {"baseColorFactor": [1.0, 1.0, 1.0, 1], "emissiveFactor": [1.0, 0.99, 1.0],
-                          "emissiveIntensityNits": 28000, "roughnessFactor": 0.1},
-    # ---- lights / emissive ----
-    "LampIllum": {"baseColorFactor": [0.85, 0.87, 0.90, 1], "metallicFactor": 0.2, "roughnessFactor": 0.2},
-    "LampIllum_drl": {"baseColorFactor": [0.98, 0.98, 1.0, 1], "emissiveFactor": [0.95, 0.97, 1.0],
-                      "emissiveIntensityNits": 6000, "roughnessFactor": 0.15},
-    "LampIllumTail": {"baseColorFactor": [0.6, 0.03, 0.02, 1], "emissiveFactor": [1, 0.06, 0.02, 1],
-                      "emissiveIntensityNits": 150, "roughnessFactor": 0.2},
-    # ---- badges / accents ----
-    "LogoDFS": {  # exterior badge atlas
-        "baseColorMap": "/vehicles/bmwi3/art/ExteriorOST.jpg",
-        "metallicFactor": 0.6, "roughnessFactor": 0.3,
-    },
-    "PlasticLogoBlue": {"baseColorFactor": [0.08, 0.28, 0.62, 1], "metallicFactor": 0.2, "roughnessFactor": 0.4},
-    "WheelLogoBlue": {"baseColorFactor": [0.08, 0.28, 0.62, 1], "metallicFactor": 0.2, "roughnessFactor": 0.4},
-    # ---- interior ----
-    "intPlasticDkBump": {"baseColorFactor": [0.13, 0.13, 0.14, 1], "roughnessFactor": 0.7},
-    "intPlasticRecycle": {  # the i3 signature recycled-plastic trim
-        "baseColorMap": "/vehicles/bmwi3/art/PlasticRecycledDFS.jpg",
-        "roughnessFactor": 0.65,
-    },
-    "intPlasticLight": {"baseColorFactor": [0.55, 0.55, 0.55, 1], "roughnessFactor": 0.5},
-    "intPlasticLightBump": {"baseColorFactor": [0.48, 0.48, 0.48, 1], "roughnessFactor": 0.6},
-    "intPlasticGray": {"baseColorFactor": [0.38, 0.39, 0.41, 1], "roughnessFactor": 0.5},
-    "intLeatherLt": {
-        "baseColorMap": "/vehicles/bmwi3/art/LeatherBMP.jpg",
-        "roughnessFactor": 0.6,
-    },
-    "intFabric": {
-        "baseColorMap": "/vehicles/bmwi3/art/FabricDFS.jpg",
-        "roughnessFactor": 0.85,
-    },
-    "intCarpetDk": {"baseColorFactor": [0.08, 0.08, 0.08, 1], "roughnessFactor": 0.95},
-    "intCarpetLt": {"baseColorFactor": [0.26, 0.26, 0.26, 1], "roughnessFactor": 0.95},
-    "intAluminum": {"baseColorFactor": [0.62, 0.63, 0.65, 1], "metallicFactor": 0.9, "roughnessFactor": 0.35},
-    "intSatellites": {  # speaker grilles / patterns
-        "baseColorMap": "/vehicles/bmwi3/art/PatternDFS.jpg",
-        "roughnessFactor": 0.7,
-    },
-    "intTexButtons": {
-        "baseColorMap": "/vehicles/bmwi3/art/InteriorDFS.jpg",
-        "roughnessFactor": 0.45,
-    },
-    "intTexDevices": {
-        "baseColorMap": "/vehicles/bmwi3/art/InteriorDFS.jpg",
-        "roughnessFactor": 0.4,
-    },
-    "intPlasticRed": {"baseColorFactor": [0.55, 0.08, 0.05, 1], "roughnessFactor": 0.5},
-    # ---- wheels / brakes ----
-    "WheelAluminumRim": {"baseColorFactor": [0.68, 0.69, 0.71, 1], "metallicFactor": 0.9, "roughnessFactor": 0.28},
-    "WheelPaintDk": {"baseColorFactor": [0.07, 0.07, 0.07, 1], "metallicFactor": 0.7, "roughnessFactor": 0.35},
-    "WheelTireBump": {"baseColorFactor": [0.055, 0.055, 0.055, 1], "metallicFactor": 0.0, "roughnessFactor": 0.9},
-    "WheelLogo": {  # hub logo from the wheel atlas
-        "baseColorMap": "/vehicles/bmwi3/art/WheelBMP.jpg",
-        "metallicFactor": 0.5, "roughnessFactor": 0.3,
-    },
-    "WheelBrakeDisk": {  # brake disc face (wheel atlas UVs)
-        "baseColorMap": "/vehicles/bmwi3/art/WheelBMP.jpg",
-        "metallicFactor": 0.9, "roughnessFactor": 0.45,
-    },
-    "BrakeCaliper": {"baseColorFactor": [0.16, 0.16, 0.17, 1], "metallicFactor": 0.4, "roughnessFactor": 0.45},
+LIGHT_EMISSIVE = {
+    'bmwi3_v8_drl_L':   ('bmwi3_v8_drl_L_on',   [0.95, 0.97, 1.0], 6000),
+    'bmwi3_v8_drl_R':   ('bmwi3_v8_drl_R_on',   [0.95, 0.97, 1.0], 6000),
+    'bmwi3_v8_low':     ('bmwi3_v8_low_on',     [0.96, 0.97, 1.0], 14000),
+    'bmwi3_v8_high':    ('bmwi3_v8_high_on',    [1.00, 0.99, 1.0], 28000),
+    'bmwi3_v8_tail':    ('bmwi3_v8_tail_on',    [1.00, 0.06, 0.02], 1200),
+    'bmwi3_v8_stop':    ('bmwi3_v8_stop_on',    [1.00, 0.04, 0.01], 6500),
+    'bmwi3_v8_turn_L':  ('bmwi3_v8_turn_L_on',  [1.00, 0.42, 0.02], 6000),
+    'bmwi3_v8_turn_R':  ('bmwi3_v8_turn_R_on',  [1.00, 0.42, 0.02], 6000),
+    'bmwi3_v8_reverse': ('bmwi3_v8_reverse_on', [0.96, 0.97, 1.0], 4500),
+    'bmwi3_v8_fog':     ('bmwi3_v8_fog_on',     [1.00, 0.04, 0.01], 4500),
 }
 
-GLASS = {"GlassWinds", "GlassTextured", "GlassLights", "GlassLightsDkBump",
-         "GlassLightsLtBump", "GlassRed", "GlassLightsLamp", "HdLightsLens"}
+SW_STAGE0 = {
+    'bmwi3_sw_PlasticDkPlain':      {'baseColorFactor': [0.09, 0.09, 0.09, 1], 'roughnessFactor': 0.75},
+    'bmwi3_sw_PlasticLogoBlue':     {'baseColorFactor': [0.08, 0.28, 0.62, 1], 'metallicFactor': 0.2, 'roughnessFactor': 0.35},
+    'bmwi3_sw_intPlasticLight':     {'baseColorFactor': [0.84, 0.84, 0.82, 1], 'roughnessFactor': 0.45},
+    'bmwi3_sw_intPlasticLightBump': {'baseColorFactor': [0.76, 0.76, 0.74, 1], 'roughnessFactor': 0.55},
+    'bmwi3_sw_intTexButtons':       {'baseColorMap': '/vehicles/bmwi3/art/textures/bmwi3_sw_interior.jpg', 'roughnessFactor': 0.45},
+    'bmwi3_sw_intTexDevices':       {'baseColorMap': '/vehicles/bmwi3/art/textures/bmwi3_sw_interior.jpg', 'roughnessFactor': 0.40},
+}
 
-out = {}
-for name, stage0 in S.items():
-    entry = {
-        "name": name,
-        "mapTo": name,                      # EXACT DAE material name - the old bug
-        "class": "Material",
-        "Stages": [stage0, {}, {}, {}],
-        "alphaRef": 0,
-        "dynamicCubemap": True,
-        "materialTag0": "beamng",
-        "materialTag1": "vehicle",
-        "version": 1.5,                      # REQUIRED by BeamNG 0.40.5+ or the override silently fails
+DOUBLE_SIDED_MATS = {
+    'bmwi3_carro_plastico', 'bmwi3_carro_plastico_1', 'bmwi3_carro_pintura_1',
+    'bmwi3_carro_pintura', 'bmwi3_v18_fender_paint', 'bmwi3_v9_rubber',
+}
+
+
+def collect_dae_materials():
+    mats = set()
+    for dae in sorted(glob.glob(os.path.join(ART, '*.dae'))):
+        txt = open(dae).read()
+        mats.update(re.findall(r'<material id="[^"]+" name="([^"]+)"', txt))
+    return sorted(mats)
+
+
+def verify_textures(entry, missing_tex):
+    for st in entry.get('Stages', []):
+        if not isinstance(st, dict):
+            continue
+        for sk, sv in list(st.items()):
+            if isinstance(sv, str) and sv.startswith('@'):
+                del st[sk]
+            elif isinstance(sv, str) and '/textures/' in sv:
+                bn = os.path.basename(sv)
+                disk_p = os.path.join(ART, 'textures', bn)
+                if not os.path.exists(disk_p):
+                    missing_tex.append(bn)
+
+
+def main():
+    base_path = os.path.join(ART, 'base_materials.json')
+    if not os.path.exists(base_path):
+        raise SystemExit(f'ERROR missing {base_path}; run sh tools/build.sh --reexport first.')
+    src_defs = json.load(open(base_path))
+    used = collect_dae_materials()
+    out = {}
+    missing_src = []
+    missing_tex = []
+
+    for m in used:
+        if m in SW_STAGE0:
+            out[m] = {
+                'name': m, 'mapTo': m, 'class': 'Material', 'version': 1.5,
+                'Stages': [dict(SW_STAGE0[m]), {}, {}, {}],
+                'dynamicCubemap': True, 'materialTag0': 'beamng', 'materialTag1': 'vehicle',
+            }
+            continue
+        raw = src_defs.get(m)
+        if raw is None:
+            missing_src.append(m)
+            out[m] = {
+                'name': m, 'mapTo': m, 'class': 'Material', 'version': 1.5,
+                'Stages': [{'baseColorFactor': [0.25, 0.25, 0.25, 1], 'roughnessFactor': 0.5}, {}, {}, {}],
+                'dynamicCubemap': True, 'materialTag0': 'beamng', 'materialTag1': 'vehicle',
+            }
+            continue
+        entry = copy.deepcopy(raw)
+        entry['name'] = m
+        entry['mapTo'] = m
+        entry['version'] = 1.5
+        verify_textures(entry, missing_tex)
+        if m in ('bmwi3_carro_pintura', 'bmwi3_v18_fender_paint'):
+            entry['Stages'][0] = {
+                'baseColorFactor': [1.0, 1.0, 1.0, 1.0],
+                'colorPaletteMap': '/vehicles/common/nullcolormaskR.color.png',
+                'clearCoatFactor': 1.0,
+                'metallicFactor': 1.0,
+                'roughnessFactor': 1.0,
+            }
+        if m in DOUBLE_SIDED_MATS:
+            entry['doubleSided'] = True
+        out[m] = entry
+
+    used_set = set(used)
+    for k in sorted(src_defs):
+        if ('.skin_interior.' in k or '.skin_bmwi3_wood.' in k) and k.split('.skin_')[0] in used_set and k not in out:
+            entry = copy.deepcopy(src_defs[k])
+            entry['name'] = k
+            entry['mapTo'] = k
+            entry['version'] = 1.5
+            verify_textures(entry, missing_tex)
+            out[k] = entry
+
+    for world in ('i3_deka', 'i3_tera'):
+        for base_m, col in (('bmwi3_sw_intPlasticLight', [0.16, 0.16, 0.17, 1]),
+                            ('bmwi3_sw_intPlasticLightBump', [0.13, 0.13, 0.14, 1])):
+            sk = f'{base_m}.skin_interior.{world}'
+            out[sk] = {
+                'name': sk, 'mapTo': sk, 'class': 'Material', 'version': 1.5,
+                'Stages': [{'baseColorFactor': col, 'roughnessFactor': 0.5}, {}, {}, {}],
+                'dynamicCubemap': True, 'materialTag0': 'beamng', 'materialTag1': 'vehicle',
+            }
+
+    for base_m, (on_name, rgb, nits) in LIGHT_EMISSIVE.items():
+        if base_m not in out:
+            continue
+        on_entry = copy.deepcopy(out[base_m])
+        on_entry['name'] = on_name
+        on_entry['mapTo'] = on_name
+        st0 = on_entry['Stages'][0]
+        st0['baseColorFactor'] = [rgb[0], rgb[1], rgb[2], 1]
+        st0['emissiveFactor'] = rgb
+        st0['emissiveIntensityNits'] = nits
+        st0['roughnessFactor'] = 0.12
+        out[on_name] = on_entry
+
+    out['defaultmaterial'] = {
+        'name': 'defaultmaterial', 'mapTo': 'defaultmaterial', 'class': 'Material', 'version': 1.5,
+        'Stages': [{'baseColorFactor': [0.2, 0.2, 0.2, 1], 'roughnessFactor': 0.5}, {}, {}, {}],
+        'dynamicCubemap': True, 'materialTag0': 'beamng', 'materialTag1': 'vehicle',
     }
-    if name in GLASS:
-        entry["translucent"] = True
-        entry["translucentRecvShadows"] = True
-        entry["translucentBlendOp"] = "PreMulAlpha"     # "None" renders the glass opaque (SBR4 glass uses PreMulAlpha)
-        entry["castShadows"] = False
-    out[name] = entry
 
-# alias: any mesh still carrying the trimesh-era default material name
-out["defaultmaterial"] = {
-    "name": "defaultmaterial", "mapTo": "defaultmaterial", "class": "Material",
-    "Stages": [dict(S["CarPaint"]), {}, {}, {}],
-    "alphaRef": 0, "dynamicCubemap": True,
-    "materialTag0": "beamng", "materialTag1": "vehicle",
-    "version": 1.5,
-}
+    if missing_src:
+        print('WARN missing source materials:', missing_src)
+    if missing_tex:
+        raise SystemExit(f'ERROR missing texture files in build/art/textures: {sorted(set(missing_tex))}')
 
-with open(os.path.join(OUT, "main.materials.json"), 'w') as f:
-    json.dump(out, f, indent=2)
-print(f"Generated main.materials.json with {len(out)} material definitions "
-      f"({len(GLASS)} translucent glass, clean mapTo names)")
+    with open(os.path.join(OUT, 'main.materials.json'), 'w') as f:
+        json.dump(out, f, indent=2)
+    print(f'Generated main.materials.json with {len(out)} bmwi3_* materials ({len(LIGHT_EMISSIVE)} emissive light states).')
+
+
+if __name__ == '__main__':
+    main()

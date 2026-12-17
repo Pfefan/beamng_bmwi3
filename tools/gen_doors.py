@@ -2,7 +2,7 @@
 """Generates bmwi3_doors.jbeam: opening front doors (A-pillar hinged) and rear-hinged coach doors (C-pillar hinged, no B-pillar)."""
 import sys, os, json, math
 import numpy as np
-from bmwi3_structure import NODES as BODY_NODES
+from bmwi3_structure import NODES as BODY_NODES, trigger_base_translation
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 
@@ -76,7 +76,7 @@ def emit_door(w, is_front, side, mass_acc):
     tag = ('F' if is_front else 'R') + ('L' if side == 'l' else 'R')
     pfx = 'df' if is_front else 'dr'
     part = f'bmwi3_door_{tag}'
-    mesh = f'door{tag}'
+    mesh = f'bmwi3_door_{tag}'
     grp = f'bmwi3_door_{tag}'
     action = f'door_{tag}'
     coupler = f'door_{tag}_coupler'
@@ -124,31 +124,48 @@ def emit_door(w, is_front, side, mass_acc):
     w('        "attachSoundEvent":"event:>Vehicle>Latches>Door>modern_09_close",')
     w('        "detachSoundEvent":"event:>Vehicle>Latches>Door>modern_03_open",')
     w('        "breakSoundEvent":"",')
-    w(f'        "openForceMagnitude":{38 if is_front else 32},')
+    w(f'        "openForceMagnitude":{44 if is_front else 34},')
     w('        "openForceDuration":0.45,')
-    w(f'        "closeForceMagnitude":{120 if is_front else 95},')
-    w('        "closeForceDuration":0.6,')
+    w(f'        "closeForceMagnitude":{120 if is_front else 115},')
+    w(f'        "closeForceDuration":{0.75 if is_front else 0.80},')
     w('    },')
+    s = 1 if side == 'l' else -1
     if is_front:
-        t_ref, t_x, t_y = n('9'), n('8'), n('6')
-        ti_ref, ti_x, ti_y = n('7'), n('8'), n('4')
+        t_ref, t_x, t_y = '9', '8', '6'
+        ext_target, ext_sz = (s * 0.890, 0.155, 1.050), (0.18, 0.06, 0.05)
+        int_target, int_sz = (s * 0.660, -0.320, 0.960), (0.16, 0.06, 0.05)
+        eb = trigger_base_translation(pts, t_ref, t_x, t_y, ext_target, ext_sz)
+        ib = trigger_base_translation(pts, t_ref, t_x, t_y, int_target, int_sz)
+        w('    "triggers2":[')
+        w('        ["id","idRef:","idX:","idY:","type","size","baseRotation","rotation","translation","baseTranslation"],')
+        w(f'        ["{action}","{n(t_ref)}","{n(t_x)}","{n(t_y)}","box",{{"x":{ext_sz[0]:.3f},"y":{ext_sz[1]:.3f},"z":{ext_sz[2]:.3f}}},{{"x":0,"y":0,"z":0}},{{"x":0,"y":0,"z":0}},{{"x":0,"y":0,"z":0}},{{"x":{eb[0]:.4f},"y":{eb[1]:.4f},"z":{eb[2]:.4f}}},{{"color":[1,0.5,0,1]}}],')
+        w(f'        ["{action}_int","{n(t_ref)}","{n(t_x)}","{n(t_y)}","box",{{"x":{int_sz[0]:.3f},"y":{int_sz[1]:.3f},"z":{int_sz[2]:.3f}}},{{"x":0,"y":0,"z":0}},{{"x":0,"y":0,"z":0}},{{"x":0,"y":0,"z":0}},{{"x":{ib[0]:.4f},"y":{ib[1]:.4f},"z":{ib[2]:.4f}}},{{"color":[1,0.5,0,1]}}],')
+        w('    ],')
+        w('    "actionsEnabled":[')
+        w('        ["id"],')
+        w(f'        ["{action}"],')
+        w('    ],')
+        w('    "triggerEventLinks2":[')
+        w('        ["triggerId:triggers2","triggerInput","inputAction"],')
+        w(f'        ["{action}","action0","{action}"],')
+        w(f'        ["{action}_int","action0","{action}"],')
+        w('    ],')
     else:
-        t_ref, t_x, t_y = n('7'), n('8'), n('4')
-        ti_ref, ti_x, ti_y = n('9'), n('8'), n('6')
-    w('    "triggers2":[')
-    w('        ["id","idRef:","idX:","idY:","type","size","baseRotation","rotation","translation","baseTranslation"],')
-    w(f'        ["{action}","{t_ref}","{t_x}","{t_y}","box",{{"x":0.22,"y":0.04,"z":0.09}},{{"x":0,"y":0,"z":0}},{{"x":0,"y":0,"z":0}},{{"x":0,"y":0,"z":0}},{{"x":0.06,"y":0.06,"z":0.0}},{{"color":[1,0.5,0,1]}}],')
-    w(f'        ["{action}_int","{ti_ref}","{ti_x}","{ti_y}","box",{{"x":0.18,"y":0.04,"z":0.07}},{{"x":0,"y":0,"z":0}},{{"x":0,"y":0,"z":0}},{{"x":0,"y":0,"z":0}},{{"x":0.18,"y":0.06,"z":0.0}},{{"color":[1,0.5,0,1]}}],')
-    w('    ],')
-    w('    "actionsEnabled":[')
-    w('        ["id"],')
-    w(f'        ["{action}"],')
-    w('    ],')
-    w('    "triggerEventLinks2":[')
-    w('        ["triggerId:triggers2","triggerInput","inputAction"],')
-    w(f'        ["{action}","action0","{action}"],')
-    w(f'        ["{action}_int","action0","{action}"],')
-    w('    ],')
+        t_ref, t_x, t_y = '7', '8', '4'
+        ext_target, ext_sz = (s * 0.725, 0.265, 1.295), (0.14, 0.16, 0.16)
+        eb = trigger_base_translation(pts, t_ref, t_x, t_y, ext_target, ext_sz)
+        w('    "triggers2":[')
+        w('        ["id","idRef:","idX:","idY:","type","size","baseRotation","rotation","translation","baseTranslation"],')
+        w(f'        ["{action}","{n(t_ref)}","{n(t_x)}","{n(t_y)}","box",{{"x":{ext_sz[0]:.3f},"y":{ext_sz[1]:.3f},"z":{ext_sz[2]:.3f}}},{{"x":0,"y":0,"z":0}},{{"x":0,"y":0,"z":0}},{{"x":0,"y":0,"z":0}},{{"x":{eb[0]:.4f},"y":{eb[1]:.4f},"z":{eb[2]:.4f}}},{{"color":[1,0.5,0,1]}}],')
+        w('    ],')
+        w('    "actionsEnabled":[')
+        w('        ["id"],')
+        w(f'        ["{action}"],')
+        w('    ],')
+        w('    "triggerEventLinks2":[')
+        w('        ["triggerId:triggers2","triggerInput","inputAction"],')
+        w(f'        ["{action}","action0","{action}"],')
+        w('    ],')
     w('    "nodes":[')
     w('        ["id","posX","posY","posZ"],')
     w('        {"nodeMaterial":"|NM_PLASTIC"},{"frictionCoef":0.5},')
@@ -171,7 +188,7 @@ def emit_door(w, is_front, side, mass_acc):
         ('4', '8'), ('5', '7'), ('5', '9'), ('6', '8'),
         ('1', '7'), ('2', '8'), ('3', '9'), ('1', '3'), ('4', '6'), ('7', '9'),
         ('7', '10'), ('8', '10'), ('8', '11'), ('9', '11'), ('10', '11'),
-        ('7', '11'), ('9', '10'),
+        ('7', '11'), ('9', '10'), ('4', '10'), ('6', '11'),
     ]
     for a, b in grid:
         w(f'        ["{n(a)}","{n(b)}"],')
@@ -209,27 +226,27 @@ def emit_door(w, is_front, side, mass_acc):
         w(f'        ["{a}","{b}"],')
     w('        {"beamPrecompression":1.0},')
 
-    # Breakable 2-point hinges (vertical axis: top + bottom hinge nodes only -> pure 1-DOF rotation).
+    # Breakable 2-point hinges (vertical axis: top + bottom hinge nodes only -> pure 1-DOF rotation, full 3D triangulation).
     w('        {"beamType":"|NORMAL","beamLongBound":1.0,"beamShortBound":1.0},')
-    w('        {"beamSpring":601000,"beamDamp":50,"beamDeform":22000,"beamStrength":85000},')
+    w('        {"beamSpring":451000,"beamDamp":40,"beamDeform":22000,"beamStrength":85000},')
     if is_front:
         w(f'        {{"breakGroup":"doorhinge_a_{tag}"}},')
-        for b in (f'b1{side}', f'c0{side*2}', f'd1{side}', f'dw1{side}'):
+        for b in (f'b1{side}', f'c0{side*2}', f'd1{side}', f'dw1{side}', f'r1{side}'):
             w(f'        ["{n("7")}","{b}"],')
         w(f'        {{"breakGroup":"doorhinge_b_{tag}"}},')
-        for b in (f's1{side}', f'f1{side*2}', f'd1{side}', f'dw1{side}'):
+        for b in (f's1{side}', f'f1{side*2}', f'd1{side}', f'dw1{side}', f's2{side}'):
             w(f'        ["{n("1")}","{b}"],')
     else:
         w(f'        {{"breakGroup":"doorhinge_a_{tag}"}},')
-        for b in (f'b5{side}', f'b6{side}', f'd5{side}', f'bh1{side}'):
+        for b in (f'b5{side}', f'b6{side}', f'd5{side}', f'q1{side}', f'bh1{side}', f'r5{side}'):
             w(f'        ["{n("9")}","{b}"],')
         w(f'        {{"breakGroup":"doorhinge_b_{tag}"}},')
-        for b in (f's5{side}', f'f5{side*2}', f'd5{side}', f'bh1{side}'):
+        for b in (f's5{side}', f'f5{side*2}', f'd5{side}', f'q1{side}', f'bh1{side}', f's4{side}'):
             w(f'        ["{n("3")}","{b}"],')
     w('        {"breakGroup":""},')
 
-    # Light swing damping (distinct pairs from jamb stops)
-    w('        {"beamSpring":0,"beamDamp":10,"beamDeform":25000,"beamStrength":150000},')
+    # Viscous swing damping (kept low for 0.7 kg door nodes so damping never chatters)
+    w(f'        {{"beamSpring":0,"beamDamp":{14 if is_front else 12},"beamDeform":25000,"beamStrength":150000}},')
     w(f'        {{"breakGroup":"doorhinge_a_{tag}"}},')
     w(f'        ["{n("3" if is_front else "1")}","t2"],')
     w(f'        {{"breakGroup":"doorhinge_b_{tag}"}},')
@@ -243,14 +260,14 @@ def emit_door(w, is_front, side, mass_acc):
     _, _, r_max = swing_ratio(pts[hinge_k], pts['5'], BODY_NODES['t2'], 68 if is_front else 72, side, is_front)
     w('        {"beamLimitSpring":0,"beamLimitDamp":0},')
     w('        {"beamType":"|BOUNDED","beamLongBound":0.15,"beamShortBound":0.10},')
-    w(f'        {{"beamPrecompression":{r_mid:.3f},"beamSpring":120,"beamDamp":35,"beamStrength":8000}},')
+    w(f'        {{"beamPrecompression":{r_mid:.3f},"beamSpring":75,"beamDamp":22,"beamStrength":8000}},')
     w(f'        {{"breakGroup":"doorhinge_a_{tag}"}},')
     w(f'        ["{n("5")}","{det_anchor}",{{"boundZone":0.02}}],')
     w(f'        {{"beamPrecompression":{r_hi:.3f}}},')
     w(f'        ["{n("8")}","{det_anchor}",{{"boundZone":0.02}}],')
     w(f'        {{"beamType":"|BOUNDED","beamLongBound":{max(0.2, r_max - 1.0):.3f},"beamShortBound":0.2}},')
     w('        {"beamPrecompression":1.0,"beamSpring":0,"beamDamp":0},')
-    w('        {"beamLimitSpring":4500,"beamLimitDamp":500},')
+    w('        {"beamLimitSpring":4500,"beamLimitDamp":140},')
     w(f'        ["{n("5")}","t2",{{"boundZone":0.08}}],')
     w('        {"breakGroup":""},')
     w('        {"beamPrecompression":1,"beamType":"|NORMAL","beamLongBound":1.0,"beamShortBound":1.0},')

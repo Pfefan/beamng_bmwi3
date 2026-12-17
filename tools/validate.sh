@@ -7,3 +7,4 @@ cd "$(dirname "$0")"
 [ -x ../.venv/bin/python3 ] && PATH="$(cd ../.venv/bin && pwd):$PATH"
 ROOT=$(cd .. && pwd)
 python3 "$ROOT/scripts/validate_parts_wiring.py"
+python3 "$ROOT/scripts/audit_meshes.py"

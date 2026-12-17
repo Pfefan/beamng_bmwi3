@@ -22,6 +22,8 @@ BASE = {
     "bmwi3_door_FR": "bmwi3_door_FR",
     "bmwi3_door_RL": "bmwi3_door_RL",
     "bmwi3_door_RR": "bmwi3_door_RR",
+    "bmwi3_tailgate": "bmwi3_tailgate",
+    "bmwi3_hood": "bmwi3_hood",
 }
 DRIVETRAIN_CHILD_SLOTS = ("bmwi3_differential_R", "bmwi3_finaldrive_R", "bmwi3_halfshafts_R")
 INERT = {"bmwi3_engine": "bmwi3_motor_R_inert", **{s: None for s in DRIVETRAIN_CHILD_SLOTS}}
@@ -30,11 +32,17 @@ CONFIGS = [
 ]
 DEFAULT_CONFIG = "torquefix"
 DEFAULT_CONFIG = "torquefix"
-PAINT = "Test Grey"
+PAINT = "Solar Orange"
 info = {
     "Author": "BMW i3 BeamNG project", "Body Style": "Hatchback", "Brand": "BMW", "Country": "Germany",
-    "Name": "i3 Chassis Test", "Type": "Car", "defaultPaintName1": PAINT, "default_pc": f"bmwi3_{DEFAULT_CONFIG}",
-    "paints": {PAINT: {"baseColor": [0.48, 0.50, 0.53, 1.0], "clearcoat": 0.2, "clearcoatRoughness": 0.3, "metallic": 0.25, "roughness": 0.65}},
+    "Name": "i3", "Type": "Car", "defaultPaintName1": PAINT, "default_pc": f"bmwi3_{DEFAULT_CONFIG}",
+    "paints": {
+        "Solar Orange":   {"baseColor": [0.85, 0.36, 0.08, 1.0], "clearcoat": 1.0, "clearcoatRoughness": 0.06, "metallic": 0.35, "roughness": 0.24},
+        "Capparis White": {"baseColor": [0.88, 0.865, 0.83, 1.0], "clearcoat": 1.0, "clearcoatRoughness": 0.06, "metallic": 0.08, "roughness": 0.24},
+        "Fluid Black":    {"baseColor": [0.02, 0.022, 0.026, 1.0], "clearcoat": 1.0, "clearcoatRoughness": 0.06, "metallic": 0.12, "roughness": 0.24},
+        "Ionic Silver":   {"baseColor": [0.68, 0.70, 0.73, 1.0], "clearcoat": 1.0, "clearcoatRoughness": 0.06, "metallic": 0.55, "roughness": 0.24},
+        "Protonic Blue":  {"baseColor": [0.06, 0.28, 0.62, 1.0], "clearcoat": 1.0, "clearcoatRoughness": 0.06, "metallic": 0.45, "roughness": 0.24},
+    },
 }
 def dump(obj, fn):
     with open(os.path.join(OUT, fn), 'w') as f: json.dump(obj, f, indent=2); f.write('\n')
