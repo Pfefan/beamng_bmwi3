@@ -60,11 +60,11 @@ JBEAM = """{
         "yawControl":{
             "PIDSettings":[
                 ["type","kP","kI","kD","integralInCoef","integralOutCoef"],
-                ["yawAV",2.0,0.5,0.0,100,10],
-                ["slipAngle",2.0,1.0,0.0,10,1],
+                ["yawAV",2.0,0.5,0.0,50,35],
+                ["slipAngle",1.8,0.8,0.0,8,25],
             ],
-            "yawAVThreshold":0.35,
-            "slipAngleThreshold":0.07,
+            "yawAVThreshold":0.38,
+            "slipAngleThreshold":0.09,
         },
     },
     "motorTorqueControl":{
@@ -73,11 +73,11 @@ JBEAM = """{
             "yawControlledMotors":["rearMotor"],
             "PIDSettings":[
                 ["type","kP","kI","kD","integralInCoef","integralOutCoef"],
-                ["yawAV",1.2,0.8,0.0,50,20],
-                ["slipAngle",2.0,1.0,0.0,10,1],
+                ["yawAV",1.2,0.6,0.0,30,40],
+                ["slipAngle",1.8,0.8,0.0,8,25],
             ],
-            "yawAVThreshold":0.35,
-            "slipAngleThreshold":0.05,
+            "yawAVThreshold":0.38,
+            "slipAngleThreshold":0.09,
         },
     },
 },
@@ -97,7 +97,7 @@ JBEAM = """{
         "tractionControl":{
             "wheelGroupSettings":[
                 ["motorName","slipThreshold","kP","kI","kD","integralInCoef","integralOutCoef"],
-                ["rearMotor",0.10,1.4,1.0,0.1,25,3],
+                ["rearMotor",0.12,1.3,0.6,0.1,12,30],
             ],
         },
     },
@@ -106,7 +106,7 @@ JBEAM = """{
         "tractionControl":{
             "wheelGroupSettings":[
                 ["motorName","slipThreshold","slipRangeThreshold","maxVelocity","kP","kI","kD","integralInCoef","integralOutCoef"],
-                ["rearMotor",0.10,0.18,15,1.2,1.5,0,20,2],
+                ["rearMotor",0.14,0.20,12,1.0,0.5,0,10,35],
             ],
         },
     },
@@ -117,6 +117,7 @@ JBEAM = """{
     "controller":[
         ["fileName"],
         ["driveModes"],
+        ["bmwi3_abs_mode",{"name":"bmwi3_abs_mode"}],
         ["AVAS"],
     ],
     "AVAS":{
@@ -136,6 +137,7 @@ JBEAM = """{
             ["controller",{"controllerName":"yawControl","isEnabled":true}],
             ["controller",{"controllerName":"motorTorqueControl","tractionControl":"default","yawControl":"default"}],
             ["controller",{"controllerName":"brakeControl","tractionControl":"default","yawControl":"default"}],
+            ["controller",{"controllerName":"bmwi3_abs_mode","absEnabled":true}],
         ],
         "modes":{
             "comfort":{
@@ -157,7 +159,7 @@ JBEAM = """{
                 ],
             },
             "off":{
-                "name":"DSC Off",
+                "name":"Dyno / Roller (DSC+ABS Off)",
                 "order":30,
                 "settings":[
                     ["type"],
@@ -165,7 +167,8 @@ JBEAM = """{
                     ["controller",{"controllerName":"yawControl","isEnabled":false}],
                     ["controller",{"controllerName":"motorTorqueControl"}],
                     ["controller",{"controllerName":"brakeControl"}],
-                    ["simpleControlButton",{"buttonId":"dse","uiName":"DSC OFF","icon":"powertrain_esc","color":"545454","offColor":"343434","offColorElectric":"dseWarningPulse"}],
+                    ["controller",{"controllerName":"bmwi3_abs_mode","absEnabled":false}],
+                    ["simpleControlButton",{"buttonId":"dse","uiName":"ROLLER","icon":"powertrain_esc","color":"545454","offColor":"343434","offColorElectric":"dseWarningPulse"}],
                 ],
             },
         },

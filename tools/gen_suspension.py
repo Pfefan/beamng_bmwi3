@@ -14,25 +14,26 @@ FFB_COEF = 10.0  # scales with 5 MN/m hydro spring (BeamNG FFB reads hydro displ
 G = 9.81
 V = lambda *a: np.array(a, float)
 
-WHEEL_HUB_KG, WHEEL_TIRE_KG = 9.2, 7.4
+WHEEL_HUB_KG, WHEEL_TIRE_KG = 9.2, 7.5
 NW = dict(ax=4.0, kb=5.0, ku=4.0, ks=3.0, kc=4.0, mount=3.0, tower=8.0, sb=5.0)
 KS_KN, KS_ARM, KS_ANCH = 5.0e6, 5.0e6, 3.5e6
 ANCHOR_DEFORM = 45000
-DAMP_FAST, DAMP_REBOUND, DAMP_REBOUND_FAST, DAMP_VSPLIT, DAMP_CUTOFF_HZ = 0.59, 1.87, 0.87, 0.08, 500
-SWAYBAR_SPRING_F, SWAYBAR_SPRING_R, SWAYBAR_LEVER, SWAYBAR_NODE_KG = 3762, 1430, 0.185, 2.5
+DAMP_FAST, DAMP_REBOUND, DAMP_REBOUND_FAST, DAMP_VSPLIT, DAMP_CUTOFF_HZ = 0.54, 2.00, 0.95, 0.09, 500
+SWAYBAR_SPRING_F, SWAYBAR_SPRING_R, SWAYBAR_LEVER, SWAYBAR_NODE_KG = 4000, 1200, 0.185, 2.5
 STATIC_CAMBER_F, STATIC_CAMBER_R = -0.5, -1.6
 STATIC_TOE_IN_F, STATIC_TOE_IN_R = 0.08, 0.13  # deg per wheel (+0.16 F / +0.26 R total toe-in)
 
 KN = ['ax_in', 'ax_out', 'kb', 'ku', 'ks', 'kc']
 SUSPENSION_VARIANTS = [('', 'split'), ('_lumped', 'lumped')]
 WHEELDATA_VARIANTS = [
-    ('',          dict(front=True,  brakes=True,  torque=True,  shafts=True,  tire='base',   width=0.155, hub_w=0.127, label='')),
-    ('_175',      dict(front=False, brakes=True,  torque=True,  shafts=True,  tire='base',   width=0.175, hub_w=0.140, label='175/60R19 staggered summer')),
-    ('_nobrakes', dict(front=True,  brakes=False, torque=True,  shafts=True,  tire='base',   width=0.155, hub_w=0.127, label='BISECT: no brakes')),
-    ('_notorque', dict(front=False, brakes=True,  torque=False, shafts=True,  tire='base',   width=0.155, hub_w=0.127, label='BISECT: no torque reaction')),
-    ('_nopt',     dict(front=False, brakes=True,  torque=False, shafts=False, tire='base',   width=0.155, hub_w=0.127, label='BISECT: no powertrain')),
-    ('_tire12',   dict(front=True,  brakes=True,  torque=True,  shafts=True,  tire='robust', width=0.155, hub_w=0.127, label='BISECT: 12-ray tire')),
-    ('_all',      dict(front=True,  brakes=False, torque=False, shafts=False, tire='robust', width=0.155, hub_w=0.127, label='BISECT: all combined')),
+    ('',          dict(front=True,  brakes=True,  torque=True,  shafts=True,  tire='ep500',  width=0.155, hub_w=0.127, r_width=0.175, r_hub_w=0.140, label='Ecopia EP500 staggered')),
+    ('_155',      dict(front=False, brakes=True,  torque=True,  shafts=True,  tire='ep500',  width=0.155, hub_w=0.127, r_width=0.155, r_hub_w=0.127, label='155/70R19 square Ecopia EP500')),
+    ('_winter',   dict(front=True,  brakes=True,  torque=True,  shafts=True,  tire='winter', width=0.155, hub_w=0.127, r_width=0.155, r_hub_w=0.127, label='155/70R19 Blizzak LM-500 winter')),
+    ('_nobrakes', dict(front=True,  brakes=False, torque=True,  shafts=True,  tire='ep500',  width=0.155, hub_w=0.127, r_width=0.175, r_hub_w=0.140, label='BISECT: no brakes')),
+    ('_notorque', dict(front=False, brakes=True,  torque=False, shafts=True,  tire='ep500',  width=0.155, hub_w=0.127, r_width=0.175, r_hub_w=0.140, label='BISECT: no torque reaction')),
+    ('_nopt',     dict(front=False, brakes=True,  torque=False, shafts=False, tire='ep500',  width=0.155, hub_w=0.127, r_width=0.175, r_hub_w=0.140, label='BISECT: no powertrain')),
+    ('_tire12',   dict(front=True,  brakes=True,  torque=True,  shafts=True,  tire='robust', width=0.155, hub_w=0.127, r_width=0.175, r_hub_w=0.140, label='BISECT: 12-ray tire')),
+    ('_all',      dict(front=True,  brakes=False, torque=False, shafts=False, tire='robust', width=0.155, hub_w=0.127, r_width=0.175, r_hub_w=0.140, label='BISECT: all combined')),
 ]
 
 def mirror(p): return V(-p[0], p[1], p[2])
@@ -207,7 +208,7 @@ def build_axle(axle):
     unsprung = WHEEL_HUB_KG + WHEEL_TIRE_KG + 2 * NW['ax'] + NW['kb'] + NW['ku'] + NW['ks'] + NW['kc'] + NW['sb'] + 0.5 * (4 if F else 5) * NW['mount']
     sprung = corner - unsprung
     fr = 1.30 if F else 1.50
-    zeta = 0.30
+    zeta = 0.32
     kw = sprung * (2 * math.pi * fr) ** 2
     cw = 2 * zeta * math.sqrt(kw * sprung)
     ks_s, cs_s = kw / MRa ** 2, cw / MRa ** 2
@@ -414,8 +415,12 @@ def emit_wheeldata(w, d, axle, WN, names, v):
     F = d['F']
     label = f" ({v['label']})" if v['label'] else ''
     robust = v['tire'] == 'robust'
+    winter = v['tire'] == 'winter'
     psi = 33 if F else 41
-    side_k = int(round(psi * 400))
+    side_k = int(round(psi * (390 if winter else 400)))
+    tw = v['width'] if F else v['r_width']
+    hw = v['hub_w'] if F else v['r_hub_w']
+    tire_kg = 7.3 if tw <= 0.16 else 7.7
     w(f'"{WN}": {{')
     w(f'    "information":{{"authors":"bmwi3 project","name":"BMW i3 {"front" if F else "rear"} hubs/tires/brakes{label}","value":0}},')
     w(f'    "slotType":"bmwi3_wheeldata_{axle}",')
@@ -423,10 +428,10 @@ def emit_wheeldata(w, d, axle, WN, names, v):
     w('        ["name","hubGroup","group","node1:","node2:","nodeS","nodeArm:","wheelDir"],')
     W = lambda s: w('        ' + s)
     W('{"hasTire":true,"disableMeshBreaking":false,"disableHubMeshBreaking":false},')
-    W(f'{{"radius":{TIRE_R:.4f},"tireWidth":{v["width"]:.3f},"hubRadius":{RIM_R:.4f},"hubWidth":{v["hub_w"]:.3f},"wheelOffset":0,"numRays":{12 if robust else 20}}},')
+    W(f'{{"radius":{TIRE_R:.4f},"tireWidth":{tw:.3f},"hubRadius":{RIM_R:.4f},"hubWidth":{hw:.3f},"wheelOffset":0,"numRays":{12 if robust else 20}}},')
     W('{"hubTreadBeamSpring":651000,"hubTreadBeamDamp":12,"hubPeripheryBeamSpring":651000,"hubPeripheryBeamDamp":12},')
     W('{"hubSideBeamSpring":701000,"hubSideBeamDamp":12,"hubBeamDeform":40000,"hubBeamStrength":78000},')
-    W(f'{{"hubWeight":{WHEEL_HUB_KG},"tireWeight":{WHEEL_TIRE_KG},"hubNodeMaterial":"|NM_METAL","hubFrictionCoef":0.5}},')
+    W(f'{{"hubWeight":{WHEEL_HUB_KG},"tireWeight":{tire_kg},"hubNodeMaterial":"|NM_METAL","hubFrictionCoef":0.5}},')
     reinf = 'false' if robust else 'true'
     W(f'{{"enableTireReinfBeams":false,"enableTireLbeams":true,"enableTireSideReinfBeams":false,"enableTreadReinfBeams":{reinf},"enableTirePeripheryReinfBeams":{reinf}}},')
     W(f'{{"wheelSideBeamSpring":{side_k},"wheelSideBeamDamp":45,"wheelSideBeamSpringExpansion":301000,"wheelSideBeamDampExpansion":40}},')
@@ -437,7 +442,10 @@ def emit_wheeldata(w, d, axle, WN, names, v):
     W('{"wheelPeripheryBeamSpring":40000,"wheelPeripheryBeamDamp":30,"wheelPeripheryBeamDampCutoffHz":500,"wheelPeripheryBeamPrecompression":0.98},')
     W('{"wheelPeripheryReinfBeamSpring":91000,"wheelPeripheryReinfBeamDamp":30,"wheelPeripheryReinfBeamDampCutoffHz":500,"wheelPeripheryReinfBeamPrecompression":0.98},')
     W(f'{{"nodeMaterial":"|NM_RUBBER","triangleCollision":false,"pressurePSI":{psi},"dragCoef":5}},')
-    W('{"frictionCoef":1.0,"slidingFrictionCoef":1.0,"stribeckVelMult":1.2,"treadCoef":0.7,"noLoadCoef":1.35,"loadSensitivitySlope":0.000165,"fullLoadCoef":0.48,"softnessCoef":0.7},')
+    if winter:
+        W('{"frictionCoef":0.94,"slidingFrictionCoef":0.90,"stribeckVelMult":1.15,"treadCoef":0.92,"noLoadCoef":1.25,"loadSensitivitySlope":0.000170,"fullLoadCoef":0.46,"softnessCoef":0.78},')
+    else:
+        W('{"frictionCoef":1.00,"slidingFrictionCoef":0.95,"stribeckVelMult":1.2,"treadCoef":0.72,"noLoadCoef":1.31,"loadSensitivitySlope":0.000165,"fullLoadCoef":0.48,"softnessCoef":0.68},')
     W('{"wheelSideBeamDeform":22000,"wheelSideBeamStrength":28000,"wheelTreadBeamDeform":14000,"wheelTreadBeamStrength":18000,"wheelPeripheryBeamDeform":55000,"wheelPeripheryBeamStrength":55000},')
     bt = 2350 if F else 950
     bt_type = '"vented-disc"' if F else '"disc"'

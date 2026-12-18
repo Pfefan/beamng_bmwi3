@@ -123,6 +123,10 @@ local function signedHingeAngleDeg(pH0, pH1, pRef, pEdge)
   return math.deg(math.atan2(sinA, cosA))
 end
 
+local function isTruthy(v)
+  return v == true or (type(v) == "number" and v > 0.5)
+end
+
 local function wrapDeg(d)
   while d > 180 do d = d - 360 end
   while d < -180 do d = d + 360 end
@@ -241,6 +245,16 @@ local function resetBench()
     brakeMaxSlip = {FL = 0, FR = 0, RL = 0, RR = 0},
     brakeMaxTempF = 0,
     brakeMaxTempR = 0,
+    skidActive = false,
+    skidTime = 0,
+    skidLatSum = 0,
+    skidLatPeak = 0,
+    skidRollSum = 0,
+    skidSpdSum = 0,
+    skidUsDegSum = 0,
+    skidEscTime = 0,
+    skidMaxRearToe = 0,
+    skidSamples = 0,
   }
 end
 
@@ -1213,7 +1227,7 @@ local function updateGFX(dt)
       bench.brakeMaxTempR = 0
     elseif bench.brakeActive then
       bench.brakeTime = bench.brakeTime + dt
-      if (electrics.values.absActive or 0) > 0.5 then bench.brakeAbsTime = bench.brakeAbsTime + dt end
+      if isTruthy(electrics.values.absActive) then bench.brakeAbsTime = bench.brakeAbsTime + dt end
       local decelG = math.abs((sensors.gy or 0) / 9.81)
       if decelG > bench.brakePeakG and decelG < 2.5 then bench.brakePeakG = decelG end
       local curH = vec3(fwd.x, fwd.y, 0)
@@ -1258,6 +1272,52 @@ local function updateGFX(dt)
     bench.maxFrontSteer = math.max(bench.maxFrontSteer, math.abs(flSteer), math.abs(frSteer))
     bench.maxRearToe = math.max(bench.maxRearToe, math.abs(rlToe), math.abs(rrToe))
     bench.maxRearCamb = math.max(bench.maxRearCamb, math.abs(rlCamb), math.abs(rrCamb))
+
+    -- Steady-state skidpad / cornering balance benchmark (>=0.45g sustained for >=2.5s)
+    local inSkid = (spdKmh >= 30 and bench.latGSmooth >= 0.45 and not crashRec.active and brkIn < 0.2)
+    if inSkid then
+      if not bench.skidActive then
+        bench.skidActive = true
+        bench.skidTime = 0
+        bench.skidLatSum = 0
+        bench.skidLatPeak = 0
+        bench.skidRollSum = 0
+        bench.skidSpdSum = 0
+        bench.skidUsDegSum = 0
+        bench.skidEscTime = 0
+        bench.skidMaxRearToe = 0
+        bench.skidSamples = 0
+      end
+      bench.skidTime = bench.skidTime + dt
+      bench.skidSamples = bench.skidSamples + 1
+      bench.skidLatSum = bench.skidLatSum + bench.latGSmooth
+      if bench.latGSmooth > bench.skidLatPeak then bench.skidLatPeak = bench.latGSmooth end
+      local rightV = obj:getDirectionVectorRight()
+      local rollDeg = math.abs(math.deg(math.asin(math.max(-1, math.min(1, rightV.z)))))
+      bench.skidRollSum = bench.skidRollSum + rollDeg
+      bench.skidSpdSum = bench.skidSpdSum + spdKmh
+      local avgSteerDeg = (math.abs(flSteer) + math.abs(frSteer)) * 0.5
+      local ackNeutDeg = math.deg(math.atan((bench.latGSmooth * 9.81 * 2.570) / math.max(25, spdMs * spdMs)))
+      bench.skidUsDegSum = bench.skidUsDegSum + (avgSteerDeg - ackNeutDeg)
+      if isTruthy(electrics.values.escActive) or isTruthy(electrics.values.tcsActive) then
+        bench.skidEscTime = bench.skidEscTime + dt
+      end
+      bench.skidMaxRearToe = math.max(bench.skidMaxRearToe, math.abs(rlToe), math.abs(rrToe))
+    elseif bench.skidActive then
+      if bench.skidTime >= 2.5 and bench.skidSamples >= 20 then
+        local avgLat = bench.skidLatSum / bench.skidSamples
+        local avgRoll = bench.skidRollSum / bench.skidSamples
+        local avgSpd = bench.skidSpdSum / bench.skidSamples
+        local avgUs = bench.skidUsDegSum / bench.skidSamples
+        local escPct = bench.skidEscTime / bench.skidTime * 100
+        local bal = avgUs > 1.0 and string.format("UNDERSTEER(+%.1fdeg)", avgUs)
+          or (avgUs < -1.0 and string.format("OVERSTEER(%.1fdeg)", avgUs) or string.format("NEUTRAL(%+.1fdeg)", avgUs))
+        log("I", "bmwi3_debug", string.format(
+          "BENCH_SKIDPAD %.1fs @ %.1fkm/h | avg=%.2fg peak=%.2fg (real 0.77-0.80g) | roll=%.1fdeg | %s | DSC/TC=%.0f%% | maxRToe=%.2fdeg",
+          bench.skidTime, avgSpd, avgLat, bench.skidLatPeak, avgRoll, bal, escPct, bench.skidMaxRearToe))
+      end
+      bench.skidActive = false
+    end
 
     anomTimer = anomTimer + dt
     if anomTimer >= 0.5 and spdKmh > 1.5 then
