@@ -16,9 +16,7 @@ local beamEventCount = 0
 local brokenCount = 0
 local deformedCount = 0
 local wobbleAudit = nil
-local wheelNodes = {}
 local wheelDiagBuf = nil
-local wheelDiagCooldown = 0
 local ffbBuf = {t = 0, n = 0, ffb = {}, dL = {}, dR = {}, flS = {}, frS = {}, spdSum = 0, strSum = 0}
 
 local CLOSURES = {
@@ -785,7 +783,6 @@ local function stepCrashRecorder(dt, spdKmh)
       crashRec.done = true
       crashRec.cooldown = 3.5
       logCrashReport("CRASH")
-      inspectGlassMaterials()
       startWobbleAudit("CRASH_WOBBLE", 1.0)
     end
   end
@@ -798,41 +795,17 @@ local WHEEL_DEFS = {
   {id = "RR", nIn = "rw1r", nOut = "rw1rr", isLeft = false},
 }
 
-local function nodeHasGroup(gField, target)
-  if gField == target then return true end
-  if type(gField) == "table" then
-    if gField[target] then return true end
-    for _, v in pairs(gField) do
-      if v == target then return true end
-    end
-  end
-  return false
-end
-
 local function startWheelDiag(dur)
   wheelDiagBuf = {t = 0, dur = dur or 1.0, n = 0, spdSum = 0, w = {}}
   for _, wd in ipairs(WHEEL_DEFS) do
-    wheelDiagBuf.w[wd.id] = {
-      toe = {}, camb = {},
-      hubAxMin = {}, hubAxMax = {}, hubRadMin = {}, hubRadMax = {},
-      tireAxMin = {}, tireAxMax = {}, tireRadMin = {}, tireRadMax = {},
-      hubSkewMax = 0,
-    }
+    wheelDiagBuf.w[wd.id] = {toe = {}, camb = {}}
   end
 end
 
 local function stepWheelDiag(dt, spdKmh)
-  if wheelDiagCooldown > 0 then wheelDiagCooldown = wheelDiagCooldown - dt end
-  local strIn = math.abs(electrics.values.steering_input or 0)
-  if not wheelDiagBuf then
-    if wheelDiagCooldown <= 0 and not crashRec.active and spdKmh >= 20 and spdKmh <= 85 and strIn < 0.08 then
-      startWheelDiag(1.0)
-    else
-      return
-    end
-  end
   local b = wheelDiagBuf
-  if crashRec.active or spdKmh < 10 then
+  if not b then return end
+  if crashRec.active then
     wheelDiagBuf = nil
     return
   end
@@ -842,50 +815,9 @@ local function stepWheelDiag(dt, spdKmh)
 
   for _, wd in ipairs(WHEEL_DEFS) do
     local rec = b.w[wd.id]
-    local pIn, pOut = safeNodePos(wd.nIn), safeNodePos(wd.nOut)
     local toe, camb = wheelAngles(wd.nIn, wd.nOut, wd.isLeft)
     rec.toe[b.n] = toe
     rec.camb[b.n] = camb
-    if pIn and pOut then
-      local c = (pIn + pOut) * 0.5
-      local u = pOut - pIn
-      local uLen = u:length()
-      if uLen > 1e-4 then
-        u = u / uLen
-        local wn = wheelNodes[wd.id]
-        if wn then
-          for _, cid in ipairs(wn.hub) do
-            local p = obj:getNodePosition(cid)
-            if p then
-              local d = p - c
-              local ax = d:dot(u)
-              local rad = (d - u * ax):length()
-              if not rec.hubAxMin[cid] or ax < rec.hubAxMin[cid] then rec.hubAxMin[cid] = ax end
-              if not rec.hubAxMax[cid] or ax > rec.hubAxMax[cid] then rec.hubAxMax[cid] = ax end
-              if not rec.hubRadMin[cid] or rad < rec.hubRadMin[cid] then rec.hubRadMin[cid] = rad end
-              if not rec.hubRadMax[cid] or rad > rec.hubRadMax[cid] then rec.hubRadMax[cid] = rad end
-              local ax0 = wn.hubAx0[cid]
-              if ax0 then
-                local skew = math.abs(ax - ax0)
-                if skew > rec.hubSkewMax then rec.hubSkewMax = skew end
-              end
-            end
-          end
-          for _, cid in ipairs(wn.tire) do
-            local p = obj:getNodePosition(cid)
-            if p then
-              local d = p - c
-              local ax = d:dot(u)
-              local rad = (d - u * ax):length()
-              if not rec.tireAxMin[cid] or ax < rec.tireAxMin[cid] then rec.tireAxMin[cid] = ax end
-              if not rec.tireAxMax[cid] or ax > rec.tireAxMax[cid] then rec.tireAxMax[cid] = ax end
-              if not rec.tireRadMin[cid] or rad < rec.tireRadMin[cid] then rec.tireRadMin[cid] = rad end
-              if not rec.tireRadMax[cid] or rad > rec.tireRadMax[cid] then rec.tireRadMax[cid] = rad end
-            end
-          end
-        end
-      end
-    end
   end
 
   if b.t >= b.dur and b.n >= 10 then
@@ -894,34 +826,14 @@ local function stepWheelDiag(dt, spdKmh)
     log("I", "bmwi3_debug", string.format("WHEEL_DIAG spd=%.1fkm/h (1xRev=%.1fHz)", avgSpd, wheelHz))
     for _, wd in ipairs(WHEEL_DEFS) do
       local rec = b.w[wd.id]
-      local wn = wheelNodes[wd.id] or {hub = {}, tire = {}}
       local toeP2P, _, toeZc = stats1d(rec.toe)
       local cambP2P = select(1, stats1d(rec.camb))
       local toeHz = toeZc / (2 * b.t)
-      local hAx, hRad, tAx, tRad = 0, 0, 0, 0
-      for cid, lo in pairs(rec.hubAxMin) do
-        local d = (rec.hubAxMax[cid] - lo) * 1000
-        if d > hAx then hAx = d end
-      end
-      for cid, lo in pairs(rec.hubRadMin) do
-        local d = (rec.hubRadMax[cid] - lo) * 1000
-        if d > hRad then hRad = d end
-      end
-      for cid, lo in pairs(rec.tireAxMin) do
-        local d = (rec.tireAxMax[cid] - lo) * 1000
-        if d > tAx then tAx = d end
-      end
-      for cid, lo in pairs(rec.tireRadMin) do
-        local d = (rec.tireRadMax[cid] - lo) * 1000
-        if d > tRad then tRad = d end
-      end
-      local skewDeg = math.deg(math.atan2(rec.hubSkewMax, 0.2413))
       log("I", "bmwi3_debug", string.format(
-        "WHEEL_DIAG %s | knuckle(toeP2P=%.2fdeg cambP2P=%.2fdeg f=%.1fHz) | hub(axP2P=%.2fmm radP2P=%.2fmm skew=%.2fdeg n=%d) | tire(axP2P=%.2fmm radP2P=%.2fmm n=%d)",
-        wd.id, toeP2P, cambP2P, toeHz, hAx, hRad, skewDeg, #wn.hub, tAx, tRad, #wn.tire))
+        "WHEEL_DIAG %s | knuckle(toeP2P=%.2fdeg cambP2P=%.2fdeg f=%.1fHz)",
+        wd.id, toeP2P, cambP2P, toeHz))
     end
     wheelDiagBuf = nil
-    wheelDiagCooldown = 12.0
   end
 end
 
@@ -938,11 +850,6 @@ local function initData()
   testRunner = nil
   wobbleAudit = nil
   wheelDiagBuf = nil
-  wheelDiagCooldown = 2.0
-  wheelNodes = {}
-  for _, wd in ipairs(WHEEL_DEFS) do
-    wheelNodes[wd.id] = {hub = {}, tire = {}, hubAx0 = {}}
-  end
   beamEventCount, brokenCount, deformedCount = 0, 0, 0
   spawnAuditDone, spawnTimer = false, 0
   summaryTimer, anomTimer = 0, 0
@@ -950,35 +857,13 @@ local function initData()
 
   if v and v.data and v.data.nodes then
     for cid, n in pairs(v.data.nodes) do
-      if type(n) == "table" then
-        if n.name then
-          nodeByName[n.name] = cid
-          if n.pos and n.pos.x then
-            spawnPos[n.name] = vec3(n.pos.x, n.pos.y, n.pos.z)
-          else
-            local p = obj:getNodePosition(cid)
-            if p then spawnPos[n.name] = vec3(p.x, p.y, p.z) end
-          end
-        end
-        if n.group then
-          for _, wd in ipairs(WHEEL_DEFS) do
-            if nodeHasGroup(n.group, "wheel_" .. wd.id) then
-              table.insert(wheelNodes[wd.id].hub, cid)
-            elseif nodeHasGroup(n.group, "tire_" .. wd.id) then
-              table.insert(wheelNodes[wd.id].tire, cid)
-            end
-          end
-        end
-      end
-    end
-    for _, wd in ipairs(WHEEL_DEFS) do
-      local pIn, pOut = spawnPos[wd.nIn], spawnPos[wd.nOut]
-      if pIn and pOut then
-        local c = (pIn + pOut) * 0.5
-        local u = (pOut - pIn):normalized()
-        for _, cid in ipairs(wheelNodes[wd.id].hub) do
+      if type(n) == "table" and n.name then
+        nodeByName[n.name] = cid
+        if n.pos and n.pos.x then
+          spawnPos[n.name] = vec3(n.pos.x, n.pos.y, n.pos.z)
+        else
           local p = obj:getNodePosition(cid)
-          if p then wheelNodes[wd.id].hubAx0[cid] = (p - c):dot(u) end
+          if p then spawnPos[n.name] = vec3(p.x, p.y, p.z) end
         end
       end
     end
@@ -1031,8 +916,7 @@ local function initData()
   battery = energyStorage and energyStorage.getStorage("mainBattery") or nil
   resetBench()
   initialized = true
-  log("I", "bmwi3_debug", "READY | console commands (Vehicle Lua): bmwi3_debug.check() | bmwi3_debug.crashReport() | bmwi3_debug.wobble() | bmwi3_debug.checkGlass() | bmwi3_debug.testClosures() | bmwi3_debug.summary()")
-  inspectGlassMaterials()
+  log("I", "bmwi3_debug", "READY | commands: bmwi3_debug.check() | crashReport() | wobble() | wheelDiag() | checkGlass() | testClosures() | summary()")
 end
 
 local function onBeamBroke(id, energy)
@@ -1180,35 +1064,36 @@ local function updateGFX(dt)
       bench.onePedalSmooth = 0
     end
 
-    -- 0-60 / 0-100 km/h benchmark
-    if spdKmh < 0.8 and thr < 0.1 then
+    if spdKmh < 0.8 and thrIn < 0.1 then
       bench.accelState = "armed"
       bench.accelTime = 0
       bench.t60 = nil
       bench.accelSlipSum = 0
       bench.accelSamples = 0
-    elseif bench.accelState == "armed" and (spdKmh >= 1.0 or thr > 0.3) then
+    elseif bench.accelState == "armed" and thrIn >= 0.85 and brkIn < 0.1 then
       bench.accelState = "running"
       bench.accelTime = 0
     elseif bench.accelState == "running" then
       bench.accelTime = bench.accelTime + dt
-      local wSpd = (electrics.values.wheelspeed or 0) * 3.6
-      if spdKmh > 5 then
-        bench.accelSlipSum = bench.accelSlipSum + math.max(0, wSpd - spdKmh) / math.max(10, spdKmh)
-        bench.accelSamples = bench.accelSamples + 1
-      end
-      if not bench.t60 and spdKmh >= 60 then
-        bench.t60 = bench.accelTime
-        log("I", "bmwi3_debug", string.format("BENCH_0_60  time=%.2fs (real 3.8s)", bench.t60))
-      end
-      if spdKmh >= 100 then
-        local avgSlip = bench.accelSamples > 0 and (bench.accelSlipSum / bench.accelSamples * 100) or 0
-        log("I", "bmwi3_debug", string.format(
-          "BENCH_0_100 time=%.2fs (real 7.3s) | 0-60=%.2fs (3.8s) | 60-100=%.2fs (3.8s) | avgWheelspin=%.0f%% | peakPwr=%.1fkW",
-          bench.accelTime, bench.t60 or 0, bench.t60 and (bench.accelTime - bench.t60) or 0, avgSlip, bench.peakDriveKw))
-        bench.accelState = "done"
-      elseif bench.accelTime > 20 or brk > 0.2 then
+      if (bench.accelTime > 0.3 and thrIn < 0.70) or brkIn > 0.1 or bench.accelTime > 15 then
         bench.accelState = "idle"
+      else
+        local wSpd = (electrics.values.wheelspeed or 0) * 3.6
+        if spdKmh > 5 then
+          bench.accelSlipSum = bench.accelSlipSum + math.max(0, wSpd - spdKmh) / math.max(10, spdKmh)
+          bench.accelSamples = bench.accelSamples + 1
+        end
+        if not bench.t60 and spdKmh >= 60 then
+          bench.t60 = bench.accelTime
+          log("I", "bmwi3_debug", string.format("BENCH_0_60  time=%.2fs (real 3.8s)", bench.t60))
+        end
+        if spdKmh >= 100 then
+          local avgSlip = bench.accelSamples > 0 and (bench.accelSlipSum / bench.accelSamples * 100) or 0
+          log("I", "bmwi3_debug", string.format(
+            "BENCH_0_100 time=%.2fs (real 7.3s) | 0-60=%.2fs (3.8s) | 60-100=%.2fs (3.8s) | avgWheelspin=%.0f%% | peakPwr=%.1fkW",
+            bench.accelTime, bench.t60 or 0, bench.t60 and (bench.accelTime - bench.t60) or 0, avgSlip, bench.peakDriveKw))
+          bench.accelState = "done"
+        end
       end
     end
 

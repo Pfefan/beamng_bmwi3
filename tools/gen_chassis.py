@@ -108,7 +108,7 @@ def main():
     w = out.append
     w('{')
     w('"bmwi3_chassis": {')
-    w('    "information":{"authors":"bmwi3 project","name":"BMW i3 body structure (CFRP cell on aluminium Drive module)","value":20000},')
+    w('    "information":{"authors":"bmwi3 project","name":"BMW i3 Body Structure (CFRP LifeDrive)","value":20000},')
     w('    "slotType":"main",')
     w('    "slots":[')
     w('        ["type","default","description"],')

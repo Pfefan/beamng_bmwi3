@@ -22,10 +22,10 @@ import numpy as np
 ZONES = {
     'skin':  dict(spring=0.7e6, damp=110, deform=4500,  weight=2.5),
     'crush': dict(spring=2.0e6, damp=180, deform=10500, weight=3.0),
-    'side':  dict(spring=2.2e6, damp=150, deform=22000, weight=3.5),
+    'side':  dict(spring=2.05e6, damp=150, deform=22000, weight=3.5),
     'sill':  dict(spring=3.0e6, damp=160, deform=30000, weight=10.0),
-    'green': dict(spring=1.5e6, damp=130, deform=26000, weight=3.2),
-    'frame': dict(spring=2.8e6, damp=180, deform=16500, weight=7.0),
+    'green': dict(spring=1.35e6, damp=130, deform=26000, weight=3.2),
+    'frame': dict(spring=2.55e6, damp=180, deform=16500, weight=7.0),
     'cell':  dict(spring=4.0e6, damp=160, deform=90000, weight=10.0),
 }
 ZONE_ORDER = list(ZONES)            # weakest first: a beam takes the weaker zone of its two nodes

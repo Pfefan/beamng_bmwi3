@@ -42,13 +42,11 @@ w = L.append
 NODE_HDR = '{"selfCollision":false},{"collision":false},{"nodeMaterial":"|NM_METAL"},{"frictionCoef":0.5},'
 BEAM_HDR = '{"beamPrecompression":1,"beamType":"|NORMAL","beamLongBound":1.0,"beamShortBound":1.0},'
 
-def motor_nodes_beams(with_rdiff=False):
+def motor_nodes_beams():
     w(f'    "nodes":[["id","posX","posY","posZ"],{NODE_HDR}{{"group":"bmwi3_rear_motor"}},')
     w(f'        {{"nodeWeight":{MOTOR_NODE_KG}}},')
     for n, p in mot.items():
         w(f'        ["{n}",{pos(p)}],')
-    if with_rdiff:
-        w(f'        {{"group":"bmwi3_rear_diff"}},{{"nodeWeight":{RDIFF_KG}}},["rdiff",{pos(RDIFF)}],')
     w(f'        {{"group":"bmwi3_transaxle_R"}},{{"nodeWeight":{RTRA_KG}}},["rtra",{pos(RTRA)}],')
     w('        {"group":""},],')
     w(f'    "beams":[["id1:","id2:"],{BEAM_HDR}')
@@ -57,9 +55,6 @@ def motor_nodes_beams(with_rdiff=False):
     for i in range(len(names)):
         for j in range(i + 1, len(names)):
             w(f'        ["{names[i]}","{names[j]}"],')
-    if with_rdiff:
-        for n in mot:
-            w(f'        ["rdiff","{n}"],')
     w('        ["rtra","rdiff"],')
     for n in ('rem1l', 'rem1r', 'rem3l', 'rem3r'):
         w(f'        ["rtra","{n}"],')
@@ -85,7 +80,7 @@ def motor_nodes_beams(with_rdiff=False):
 
 w('{')
 w('"bmwi3_motor_R": {')
-w('    "information":{"authors":"bmwi3 project","name":"BMW i3 rear electric motor (125 kW / 250 Nm)","value":1000},')
+w('    "information":{"authors":"bmwi3 project","name":"BMW i3 Rear Electric Motor (125 kW / 250 Nm)","value":1000},')
 w('    "slotType":"bmwi3_engine",')
 w('    "slots":[["type","default","description"],["bmwi3_differential_R","bmwi3_differential_R","Rear Differential",{"coreSlot":true}]],')
 w('    "powertrain":[["type","name","inputName","inputIndex"],["electricMotor","rearMotor","dummy",0]],')
@@ -96,11 +91,6 @@ w('        "torqueReactionNodes:":["rtra","rem4l","rem4r"],"energyStorage":"main
 w('    },')
 w('    "vehicleController":{"shiftLogicName":"electricMotor","motorNames":["rearMotor"],"topSpeedLimitReverse":15,"onePedalRegenCoef":0.92,"onePedalFrictionBrakeCoef":0.15,"brakeRegenCoef":1.0,"regenStrengthLevels":3,"defaultRegenStrength":3,"regenThrottleNeutralPoint":0.10},')
 motor_nodes_beams()
-w('},')
-w('"bmwi3_motor_R_inert": {')
-w('    "information":{"authors":"bmwi3 project","name":"BISECT: inert rear motor block (mass only)","value":0},')
-w('    "slotType":"bmwi3_engine",')
-motor_nodes_beams(with_rdiff=True)
 w('},')
 def emit_diff(part_name, ui_name, diff_type, extra_props=""):
     w(f'"{part_name}": {{')
@@ -140,7 +130,7 @@ w('        ["shaft","wheelaxleRR","differential_R",2,{"uiName":"Rear Right Halfs
 w('    ],')
 w('},')
 w('"bmwi3_battery_120": {')
-w('    "information":{"authors":"bmwi3 project","name":"BMW i3 120Ah battery (37.9 kWh usable)","value":0},')
+w('    "information":{"authors":"bmwi3 project","name":"BMW i3 120Ah Battery (37.9 kWh usable)","value":0},')
 w('    "slotType":"bmwi3_battery",')
 w('    "energyStorage":[["type","name"],["electricBattery","mainBattery"]],')
 w('    "variables":[["name","type","unit","category","default","min","max","title","description"],["$fuel","range","kWh","Chassis",37.9,0,37.9,"Battery Level","Initial battery charge",{"stepDis":0.5}]],')

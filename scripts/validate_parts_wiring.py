@@ -103,7 +103,7 @@ if os.path.exists(ZIP):
     for n in sorted(zi):
         print(f'  {zi[n]/1e6:7.2f} MB  {n}')
     required = {'vehicles/bmwi3/info.json', 'vehicles/bmwi3/main.materials.json',
-                'vehicles/bmwi3/bmwi3_chassis.jbeam', 'vehicles/bmwi3/bmwi3_torquefix.pc'}
+                'vehicles/bmwi3/bmwi3_chassis.jbeam', 'vehicles/bmwi3/bmwi3_120ah.pc'}
     required |= {f'vehicles/bmwi3/art/{f}.dae' for f in daes}
     missing_in_zip = required - set(zi.keys())
     if missing_in_zip:

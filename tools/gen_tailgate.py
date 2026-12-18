@@ -4,7 +4,6 @@ import json
 import math
 import os
 import sys
-import numpy as np
 from bmwi3_structure import NODES as BODY_NODES, trigger_base_translation
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
@@ -68,6 +67,8 @@ def main():
     w('        ["mesh","[group]:","nonFlexMaterials"],')
     w('        ["bmwi3_hatch",["bmwi3_tailgate"]],')
     w('        ["bmwi3_hatchglass",["bmwi3_tailgate"],[],{"deformGroup":"tailgateglass_break","deformMaterialBase":"bmwi3_glass_hatch","deformMaterialDamaged":"bmwi3_glass_dmg"}],')
+    w('        ["bmwi3_glass_TL_L",["bmwi3_tailgate"],[],{"deformGroup":"taillight_L_break","deformMaterialBase":"bmwi3_lamp_cover_RL","deformMaterialDamaged":"bmwi3_lamp_dmg"}],')
+    w('        ["bmwi3_glass_TL_R",["bmwi3_tailgate"],[],{"deformGroup":"taillight_R_break","deformMaterialBase":"bmwi3_lamp_cover_RR","deformMaterialDamaged":"bmwi3_lamp_dmg"}],')
     w('    ],')
     w('    "controller":[')
     w('        ["fileName"],')

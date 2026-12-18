@@ -5,7 +5,7 @@ With --pc the slot chain follows the config's parts map instead of the slot defa
 Checks syntax, slot chain, node/beam/hydro/pressureWheels references, duplicates, zero-length beams, ref-node alignment,
 triangle winding, mass + CG + axle load split, wheel/body clearance, explicit-integrator beam stability heuristic.
 Does NOT prove the game loads/spawns/drives the vehicle. Heuristic thresholds are ESTIMATE."""
-import re, json, sys, math
+import sys, math
 from jbeam_common import load, load_pc, walk_chain
 DT = 0.0005          # assumed physics step (ESTIMATE; real BeamNG step not verified)
 # Stability limits calibrated on the vanilla SBR4 (same metrics: network 1.84, damping 1.59, worst single beam 1.43).
@@ -177,9 +177,8 @@ for pn in chain:
                     warn(f'{pn}.flexbodies: group "{grp}" not declared in any nodes section')
 # ---- pressure wheels
 
-W = {}; wheel_mass = 0
+W = {}; wheel_mass = 0; st = {}
 for pn in chain:
-    st = {}
     for r in parts[pn].get('pressureWheels', [])[1:]:
         if isinstance(r, dict): st.update(r); continue
         opts = dict(st)
@@ -197,6 +196,10 @@ for pn in chain:
         if (opts.get('radius') or 0) <= (opts.get('hubRadius') or 0): bad(f'wheel {name}: radius <= hubRadius')
         if opts.get('numRays', 10) % 2: bad(f'wheel {name}: numRays odd')
 print('wheels:', sorted(W))
+if W and 'bmwi3_DSE_ABS' in chain:
+    for k_, w_ in W.items():
+        if not w_['o'].get('enableABS'):
+            bad(f'wheel {k_}: bmwi3_DSE_ABS loaded but enableABS not inherited')
 # ---- mass / CG
 mn = sum(M.values()); tot = mn + wheel_mass
 wm = {nm: (w['o'].get('hubWeight', 0) or 0)+(w['o'].get('tireWeight', 0) or 0) for nm, w in W.items()}

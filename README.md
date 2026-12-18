@@ -1,37 +1,38 @@
-# BMW i3 (I01) — BeamNG.drive Mod
+# BMW i3 (I01) — BeamNG.drive
 
-A realistic **BMW i3 120Ah** (RWD BEV) mod for Beamng.drive, generated from Python scripts and tuned against real BMW i3 specs and real-world driving feel.
+BMW i3 120Ah (I01 LCI, RWD BEV) mod for BeamNG.drive 0.40/0.41. All JBeam parts, materials, and configs are generated from Python scripts under `tools/`.
 
-## Current Status
+## Status
 
-**Driving physics are dialed in and tested in-game:**
-- **Powertrain:** 125 kW / 250 Nm rear electric motor, 9.665:1 single-speed reduction, 150 km/h top speed limiter, 37.9 kWh usable battery, and BeamNG 0.40 one-pedal regen (~50 kW peak).
-- **Chassis & Suspension:** 1,270 kg DIN unladen weight, 48/52 weight split, crash-capable CFRP/aluminum structure, factory camber/toe alignment, front-biased sway bars, and 155/70R19 tires (~0.83 g cornering).
-- **Electronics & Steering:** DSC / ARB traction control with Comfort, DTC, and DSC Off drive modes, AVAS pedestrian warning, speed-sensitive EPS, and clean FFB.
+Done and tested in-game:
+- Powertrain: 125 kW / 250 Nm rear motor, 9.665:1 final drive, 150 km/h limiter, 37.9 kWh usable battery, one-pedal regen (~50 kW / ~0.18 g), selectable open / LSD / welded rear diff.
+- Chassis, suspension & tires: 1,270 kg DIN (48/52), CFRP/aluminum crash structure, factory camber/toe alignment, staggered 155/175 Ecopia EP500 (default), 155 square EP500, and 155 Blizzak LM-500 winter tires.
+- Electronics & brakes: MK100 4-channel 100 Hz ABS, DSC / ARB traction control, Comfort / DTC / DSC Off (Roller mode, DSC + ABS off) drive modes, thermal disc brakes (280 mm vented F / solid R).
+- Body & closures: opening coach doors, frunk hood, and tailgate with latches/struts; detachable front bumper, fenders, and side mirrors; breakable glass & lamp lenses; full exterior LED lighting; 4 interior worlds + 3 dash trims + 2 wheel styles + 9 factory paints.
 
-**Next**
-- Opening coach doors (no B-pillar), frunk hood, and tailgate
-- Working lights & emissive materials
-- Digital instrument cluster & center display
-- Motor whine & door/latch audio
-- BMW paint presets, exterior details, and `i3s` variant
+WIP / TODO:
+- Aerodynamic drag calibration (Cd 0.29) and speed-progressive EPS / FFB tuning
+- Digital instrument cluster & iDrive screen
+- EV motor whine & AVAS audio
+- `i3s` variant
 
-## Quick Start
+## Setup
 
-### 1. One-time setup
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install numpy scipy trimesh pycollada pillow
 ```
 
-### 2. Build & validate
+## Build & Validate
+
 ```bash
-sh tools/build.sh
-sh tools/validate.sh
+sh tools/build.sh            # generate JBeam/materials, run offline physics gates, pack build/bmwi3_test.zip
+sh tools/build.sh --reexport # re-export DAEs/textures first, then build
+sh tools/validate.sh         # verify DAE XML, mesh/material wiring, 3D clearances, and zip hygiene
 ```
-This generates all JBeam files, runs the offline drop/crash physics checks, and packages `build/bmwi3_test.zip`.
 
-*(To include the optional console telemetry logger `bmwi3_debug.lua`, run `BMWI3_DEBUG_LUA=1 sh tools/build.sh`.)*
+Env flags:
+- `BMWI3_DEBUG_LUA=0` — omit `bmwi3_debug.lua` from the zip (included by default during dev)
+- `BMWI3_DEV=1` — append the JBeam hash `[xxxxxxx]` to the in-game config name
 
-### 3. Install in BeamNG
-Copy `build/bmwi3_test.zip` into your BeamNG `mods/` folder, replacing the previous zip on each build.
+Copy `build/bmwi3_test.zip` into BeamNG's `mods/` folder.

@@ -108,7 +108,6 @@ def generate_damage_textures():
 
     rng = np.random.default_rng(42)
 
-    # 1. Laminated windscreen hairline spiderweb cracks (crystal-clear 11% tint between 90% frosted cracks)
     ws_h = Image.new('L', (sz, sz), 0)
     dr = ImageDraw.Draw(ws_h)
     for cx, cy, rmax, rays in ((340, 410, 440, 28), (710, 560, 340, 22), (240, 740, 240, 14)):
@@ -136,7 +135,6 @@ def generate_damage_textures():
     Image.fromarray(ws_rgb, 'RGB').save(os.path.join(tex_dir, 'bmwi3_ws_dmg_b.color.png'))
     height_to_normal(ws_arr, 7.0).save(os.path.join(tex_dir, 'bmwi3_ws_dmg_nm.normal.png'))
 
-    # 2. Tempered side/rear shattered glass (0% open center clipped by alphaTest, jagged frosted perimeter shards)
     sh_h = Image.new('L', (sz, sz), 0)
     dr2 = ImageDraw.Draw(sh_h)
     for _ in range(520):
@@ -157,7 +155,6 @@ def generate_damage_textures():
     Image.fromarray(sh_rgb, 'RGB').save(os.path.join(tex_dir, 'bmwi3_shatter_dmg_b.color.png'))
     height_to_normal(sh_arr * fringe, 6.0).save(os.path.join(tex_dir, 'bmwi3_shatter_dmg_nm.normal.png'))
 
-    # 3. Cracked polycarbonate headlight/taillight lens cover (clear lens with crisp hairline cracks)
     lp_rgb = np.zeros((sz, sz, 3), dtype=np.uint8)
     lp_rgb[..., 0] = np.clip((0.68 + 0.32 * ws_arr) * 255, 0, 255)
     lp_rgb[..., 1] = np.clip((0.72 + 0.28 * ws_arr) * 255, 0, 255)

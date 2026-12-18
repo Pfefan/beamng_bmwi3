@@ -6,7 +6,7 @@ import numpy as np
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
-from bmwi3_params import TRACK_F, TRACK_R, TIRE_R, HUB_Z, Y_F, Y_R
+from bmwi3_params import TIRE_R, HUB_Z, Y_F, Y_R
 
 ART = os.path.join(ROOT, 'build', 'art')
 ZIP = os.path.join(ROOT, 'build', 'bmwi3_test.zip')

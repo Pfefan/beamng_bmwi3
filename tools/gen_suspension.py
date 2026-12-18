@@ -24,16 +24,10 @@ STATIC_CAMBER_F, STATIC_CAMBER_R = -0.5, -1.6
 STATIC_TOE_IN_F, STATIC_TOE_IN_R = 0.08, 0.13  # deg per wheel (+0.16 F / +0.26 R total toe-in)
 
 KN = ['ax_in', 'ax_out', 'kb', 'ku', 'ks', 'kc']
-SUSPENSION_VARIANTS = [('', 'split'), ('_lumped', 'lumped')]
 WHEELDATA_VARIANTS = [
-    ('',          dict(front=True,  brakes=True,  torque=True,  shafts=True,  tire='ep500',  width=0.155, hub_w=0.127, r_width=0.175, r_hub_w=0.140, label='Ecopia EP500 staggered')),
-    ('_155',      dict(front=False, brakes=True,  torque=True,  shafts=True,  tire='ep500',  width=0.155, hub_w=0.127, r_width=0.155, r_hub_w=0.127, label='155/70R19 square Ecopia EP500')),
-    ('_winter',   dict(front=True,  brakes=True,  torque=True,  shafts=True,  tire='winter', width=0.155, hub_w=0.127, r_width=0.155, r_hub_w=0.127, label='155/70R19 Blizzak LM-500 winter')),
-    ('_nobrakes', dict(front=True,  brakes=False, torque=True,  shafts=True,  tire='ep500',  width=0.155, hub_w=0.127, r_width=0.175, r_hub_w=0.140, label='BISECT: no brakes')),
-    ('_notorque', dict(front=False, brakes=True,  torque=False, shafts=True,  tire='ep500',  width=0.155, hub_w=0.127, r_width=0.175, r_hub_w=0.140, label='BISECT: no torque reaction')),
-    ('_nopt',     dict(front=False, brakes=True,  torque=False, shafts=False, tire='ep500',  width=0.155, hub_w=0.127, r_width=0.175, r_hub_w=0.140, label='BISECT: no powertrain')),
-    ('_tire12',   dict(front=True,  brakes=True,  torque=True,  shafts=True,  tire='robust', width=0.155, hub_w=0.127, r_width=0.175, r_hub_w=0.140, label='BISECT: 12-ray tire')),
-    ('_all',      dict(front=True,  brakes=False, torque=False, shafts=False, tire='robust', width=0.155, hub_w=0.127, r_width=0.175, r_hub_w=0.140, label='BISECT: all combined')),
+    ('',        dict(front=True,  tire='ep500',  width=0.155, hub_w=0.127, r_width=0.175, r_hub_w=0.140, label='Ecopia EP500 Staggered')),
+    ('_155',    dict(front=False, tire='ep500',  width=0.155, hub_w=0.127, r_width=0.155, r_hub_w=0.127, label='155/70R19 Square Ecopia EP500')),
+    ('_winter', dict(front=True,  tire='winter', width=0.155, hub_w=0.127, r_width=0.155, r_hub_w=0.127, label='155/70R19 Blizzak LM-500 Winter')),
 ]
 
 def mirror(p): return V(-p[0], p[1], p[2])
@@ -278,8 +272,7 @@ def write_axle(d, axle):
 
     L = []; w = L.append
     w('{')
-    for suffix, damper in SUSPENSION_VARIANTS:
-        emit_suspension(w, d, axle, PN + suffix, WN, nodes, beams, names, damper)
+    emit_suspension(w, d, axle, PN, WN, nodes, beams, names)
     for suffix, v in WHEELDATA_VARIANTS:
         if F and not v['front']: continue
         emit_wheeldata(w, d, axle, WN + suffix, names, v)
@@ -288,11 +281,10 @@ def write_axle(d, axle):
     open(f"{OUT}/bmwi3_suspension_{axle}.jbeam", 'w').write("\n".join(L) + "\n")
     return dict(mass=mass, moment=moment, zmoment=zmoment, nodes=len(nodes), beams=len({tuple(sorted((a, b))) for a, b, _ in beams}))
 
-def emit_suspension(w, d, axle, PN, WN, nodes, beams, names, damper):
+def emit_suspension(w, d, axle, PN, WN, nodes, beams, names):
     F = d['F']; p = 'f' if F else 'r'
-    label = '' if damper == 'split' else ' (lumped damper)'
     w(f'"{PN}": {{')
-    w(f'    "information":{{"authors":"bmwi3 project","name":"BMW i3 {"front" if F else "rear"} suspension{label}","value":1000}},')
+    w(f'    "information":{{"authors":"bmwi3 project","name":"BMW i3 {"Front" if F else "Rear"} Suspension","value":1000}},')
     w(f'    "slotType":"bmwi3_suspension_{axle}",')
     w('    "slots":[')
     w('        ["type","default","description"],')
@@ -356,19 +348,17 @@ def emit_suspension(w, d, axle, PN, WN, nodes, beams, names, damper):
                 w(f'        ["{a}","{b}",{{"beamDampVelocitySplit":0.1,"beamDampFast":400,"dampCutoffHz":500}}],')
         w('        ' + base)
     c = d['c_spring']
-    lumped = damper == 'lumped'
-    w(f'        {{"beamSpring":{int(round(d["k_spring"]))},"beamDamp":{int(round(c)) if lumped else 0},"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX","precompressionRange":{d["preload_range"]:.4f},"beamPrecompressionTime":0}},')
+    w(f'        {{"beamSpring":{int(round(d["k_spring"]))},"beamDamp":0,"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX","precompressionRange":{d["preload_range"]:.4f},"beamPrecompressionTime":0}},')
     for s_ in ('l', 'r'):
         w(f'        ["{p}sb{s_}","{p}st{s_}"],')
     w('        {"precompressionRange":0,"beamPrecompressionTime":0},')
-    if not lumped:
-        w('        {"beamPrecompression":1,"beamType":"|BOUNDED","beamLongBound":1.0,"beamShortBound":1.0},')
-        w(f'        {{"beamSpring":0,"beamDamp":{int(round(c))},"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX"}},')
-        w('        {"beamLimitSpring":0,"beamLimitDamp":0},')
-        opts = (f'{{"beamDampFast":{int(round(c*DAMP_FAST))},"beamDampRebound":{int(round(c*DAMP_REBOUND))},'
-                f'"beamDampReboundFast":{int(round(c*DAMP_REBOUND_FAST))},"beamDampVelocitySplit":{DAMP_VSPLIT},"dampCutoffHz":{DAMP_CUTOFF_HZ}}}')
-        for s_ in ('l', 'r'):
-            w(f'        ["{p}sb{s_}","{p}st{s_}",{opts}],')
+    w('        {"beamPrecompression":1,"beamType":"|BOUNDED","beamLongBound":1.0,"beamShortBound":1.0},')
+    w(f'        {{"beamSpring":0,"beamDamp":{int(round(c))},"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX"}},')
+    w('        {"beamLimitSpring":0,"beamLimitDamp":0},')
+    opts = (f'{{"beamDampFast":{int(round(c*DAMP_FAST))},"beamDampRebound":{int(round(c*DAMP_REBOUND))},'
+            f'"beamDampReboundFast":{int(round(c*DAMP_REBOUND_FAST))},"beamDampVelocitySplit":{DAMP_VSPLIT},"dampCutoffHz":{DAMP_CUTOFF_HZ}}}')
+    for s_ in ('l', 'r'):
+        w(f'        ["{p}sb{s_}","{p}st{s_}",{opts}],')
     w('        {"beamPrecompression":1,"beamType":"|BOUNDED","beamLongBound":1.0,"beamShortBound":1.0},')
     w('        {"beamSpring":0,"beamDamp":0,"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX"},')
     w('        {"beamLimitSpring":40000,"beamLimitDamp":2000},')
@@ -414,7 +404,6 @@ def emit_suspension(w, d, axle, PN, WN, nodes, beams, names, damper):
 def emit_wheeldata(w, d, axle, WN, names, v):
     F = d['F']
     label = f" ({v['label']})" if v['label'] else ''
-    robust = v['tire'] == 'robust'
     winter = v['tire'] == 'winter'
     psi = 33 if F else 41
     side_k = int(round(psi * (390 if winter else 400)))
@@ -422,18 +411,17 @@ def emit_wheeldata(w, d, axle, WN, names, v):
     hw = v['hub_w'] if F else v['r_hub_w']
     tire_kg = 7.3 if tw <= 0.16 else 7.7
     w(f'"{WN}": {{')
-    w(f'    "information":{{"authors":"bmwi3 project","name":"BMW i3 {"front" if F else "rear"} hubs/tires/brakes{label}","value":0}},')
+    w(f'    "information":{{"authors":"bmwi3 project","name":"BMW i3 {"Front" if F else "Rear"} Wheels & Brakes{label}","value":0}},')
     w(f'    "slotType":"bmwi3_wheeldata_{axle}",')
     w('    "pressureWheels":[')
     w('        ["name","hubGroup","group","node1:","node2:","nodeS","nodeArm:","wheelDir"],')
     W = lambda s: w('        ' + s)
     W('{"hasTire":true,"disableMeshBreaking":false,"disableHubMeshBreaking":false},')
-    W(f'{{"radius":{TIRE_R:.4f},"tireWidth":{tw:.3f},"hubRadius":{RIM_R:.4f},"hubWidth":{hw:.3f},"wheelOffset":0,"numRays":{12 if robust else 20}}},')
+    W(f'{{"radius":{TIRE_R:.4f},"tireWidth":{tw:.3f},"hubRadius":{RIM_R:.4f},"hubWidth":{hw:.3f},"wheelOffset":0,"numRays":20}},')
     W('{"hubTreadBeamSpring":651000,"hubTreadBeamDamp":12,"hubPeripheryBeamSpring":651000,"hubPeripheryBeamDamp":12},')
     W('{"hubSideBeamSpring":701000,"hubSideBeamDamp":12,"hubBeamDeform":40000,"hubBeamStrength":78000},')
     W(f'{{"hubWeight":{WHEEL_HUB_KG},"tireWeight":{tire_kg},"hubNodeMaterial":"|NM_METAL","hubFrictionCoef":0.5}},')
-    reinf = 'false' if robust else 'true'
-    W(f'{{"enableTireReinfBeams":false,"enableTireLbeams":true,"enableTireSideReinfBeams":false,"enableTreadReinfBeams":{reinf},"enableTirePeripheryReinfBeams":{reinf}}},')
+    W('{"enableTireReinfBeams":false,"enableTireLbeams":true,"enableTireSideReinfBeams":false,"enableTreadReinfBeams":true,"enableTirePeripheryReinfBeams":true},')
     W(f'{{"wheelSideBeamSpring":{side_k},"wheelSideBeamDamp":45,"wheelSideBeamSpringExpansion":301000,"wheelSideBeamDampExpansion":40}},')
     W('{"wheelSideTransitionZone":0.12,"wheelSideBeamPrecompression":0.97},')
     W('{"wheelReinfBeamSpring":25000,"wheelReinfBeamDamp":150,"wheelReinfBeamDampCutoffHz":500,"wheelReinfBeamPrecompression":0.98},')
@@ -452,27 +440,22 @@ def emit_wheeldata(w, d, axle, WN, names, v):
     bt_vent = 1.0 if F else 0.45
     bt_mass = 5.4 if F else 3.6
     abs_slip = 0.18 if F else 0.16
-    if v['brakes']:
-        W(f'{{"brakeTorque":{bt},"brakeInputSplit":1,"brakeSplitCoef":1,"parkingTorque":{0 if F else 1200},"brakeSpring":125}},')
-        W(f'{{"enableBrakeThermals":true,"brakeDiameter":0.28,"brakeMass":{bt_mass},"brakeType":{bt_type},"rotorMaterial":"steel","brakeVentingCoef":{bt_vent},"squealCoefNatural":0,"squealCoefLowSpeed":0}},')
-    else:
-        W('{"brakeTorque":0,"brakeInputSplit":1,"brakeSplitCoef":1,"parkingTorque":0,"brakeSpring":125,"enableBrakeThermals":false},')
+    W(f'{{"brakeTorque":{bt},"brakeInputSplit":1,"brakeSplitCoef":1,"parkingTorque":{0 if F else 1200},"brakeSpring":125}},')
+    W(f'{{"enableBrakeThermals":true,"brakeDiameter":0.28,"brakeMass":{bt_mass},"brakeType":{bt_type},"rotorMaterial":"steel","brakeVentingCoef":{bt_vent},"squealCoefNatural":0,"squealCoefLowSpeed":0}},')
     W(f'{{"absSlipRatioTarget":{abs_slip}}},')
     W('{"selfCollision":false,"collision":true},')
     for s_, tag, wd in (('r', 'R', 1), ('l', 'L', -1)):
         N = names[s_]; nm_ = ('F' if F else 'R') + tag
         if F:
             extra = f',{{"steerAxisUp:":"{N["ku"]}","steerAxisDown:":"{N["kb"]}"}}'
-        elif v['torque']:
-            extra = f',{{"torqueCoupling:":"rtra","torqueArm:":"rdiff","torqueArm2:":"rx1{s_}"}}'
         else:
-            extra = ''
+            extra = f',{{"torqueCoupling:":"rtra","torqueArm:":"rdiff","torqueArm2:":"rx1{s_}"}}'
         W('{"axleBeams":[]},')
         W(f'["{nm_}","wheel_{nm_}","tire_{nm_}","{N["n_out"]}","{N["n_in"]}",9999,"{N["kc"]}",{wd}{extra}],')
     W('{"selfCollision":true},')
     W('{"brakeTorque":0},{"parkingTorque":0},{"enableBrakeThermals":false},')
     w('    ],')
-    if not F and v['shafts']:
+    if not F:
         w('    "powertrain":[["type","name","inputName","inputIndex"],')
         for t_ in ('L', 'R'):
             w(f'        ["shaft","spindleR{t_}","wheelaxleR{t_}",1,{{"connectedWheel":"R{t_}","uiName":"Rear {"Left" if t_=="L" else "Right"} Axle","friction":1.22,"dynamicFriction":0.0031,"electricsName":"wheelaxleR{t_}"}}],')
@@ -488,7 +471,7 @@ def emit_swaybar(w, d, axle, names):
     lever = math.hypot(bar_end_l[1] - BODY_NODES[axis_l][1], bar_end_l[2] - BODY_NODES[axis_l][2])
     spring = round((SWAYBAR_SPRING_F if F else SWAYBAR_SPRING_R) * (lever / SWAYBAR_LEVER) ** 2)
     w(f'"bmwi3_swaybar_{axle}": {{')
-    w(f'    "information":{{"authors":"bmwi3 project","name":"BMW i3 {"front" if F else "rear"} sway bar","value":300}},')
+    w(f'    "information":{{"authors":"bmwi3 project","name":"BMW i3 {"Front" if F else "Rear"} Sway Bar","value":300}},')
     w(f'    "slotType":"bmwi3_swaybar_{axle}",')
     w('    "nodes":[')
     w('        ["id","posX","posY","posZ"],')
