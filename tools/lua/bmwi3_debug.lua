@@ -16,6 +16,9 @@ local beamEventCount = 0
 local brokenCount = 0
 local deformedCount = 0
 local wobbleAudit = nil
+local wheelNodes = {}
+local wheelDiagBuf = nil
+local wheelDiagCooldown = 0
 local ffbBuf = {t = 0, n = 0, ffb = {}, dL = {}, dR = {}, flS = {}, frS = {}, spdSum = 0, strSum = 0}
 
 local CLOSURES = {
@@ -210,7 +213,15 @@ local function resetBench()
     latGSmooth = 0,
     peakLatG = 0,
     rollAtPeakLatG = 0,
+    onePedalSmooth = 0,
+    prevFwdSpd = nil,
     peakOnePedalG = 0,
+    opActive = false,
+    opStartSpd = 0,
+    opTime = 0,
+    opPeakG = 0,
+    opPeakKw = 0,
+    opMaxBrk = 0,
     maxRearToe = 0,
     maxRearCamb = 0,
     maxFrontSteer = 0,
@@ -222,7 +233,14 @@ local function resetBench()
     brakeActive = false,
     brakeStartPos = nil,
     brakeStartSpeed = 0,
+    brakeStartHeading = nil,
     brakePeakG = 0,
+    brakeTime = 0,
+    brakeAbsTime = 0,
+    brakeMaxYawDeg = 0,
+    brakeMaxSlip = {FL = 0, FR = 0, RL = 0, RR = 0},
+    brakeMaxTempF = 0,
+    brakeMaxTempR = 0,
   }
 end
 
@@ -282,10 +300,19 @@ local function logFullCheck(tag)
   for _, cn in ipairs(ctrlNames) do
     if not (controller and controller.getController(cn)) then table.insert(missing, cn) end
   end
+  local absCnt = 0
+  if wheels and wheels.wheels then
+    for _, w in pairs(wheels.wheels) do
+      if w.hasABS or w.enableABS then
+        absCnt = absCnt + 1
+      end
+    end
+  end
   local ptOk = (motor ~= nil and battery ~= nil)
   log(#missing == 0 and ptOk and "I" or "W", "bmwi3_debug", string.format(
-    "%s_CTRL motor=%s battery=%s missingControllers=%s | beams broken=%d deformed=%d",
+    "%s_CTRL motor=%s battery=%s abs=%d/4 missingControllers=%s | beams broken=%d deformed=%d",
     tag, motor and "OK" or "MISSING", battery and "OK" or "MISSING",
+    absCnt,
     #missing == 0 and "none" or table.concat(missing, ","), brokenCount, deformedCount))
 
   local issues = 0
@@ -314,7 +341,7 @@ local function logSummary(tag)
   local estRange = kwhPer100 > 0.1 and (capKwh / kwhPer100 * 100) or 0
 
   log("I", "bmwi3_debug", string.format(
-    "%s dist=%.2fkm | maxSpd=%.1f(150) | pwr=%.1fkW(125) trq=%.0fNm(250) regen=%.1fkW(50) 1ped=%.2fg | latG=%.2fg@roll=%.1fdeg(0.80-0.84g) | maxRearToe=%.2f maxRearCamb=%.2f maxFSteer=%.1f | cons=%.1fkWh/100km(13-16) range=%.0fkm(285-310) soc=%.1f%%",
+    "%s dist=%.2fkm | maxSpd=%.1f(150) | pwr=%.1fkW(125) trq=%.0fNm(250) regen=%.1fkW(50) 1ped=%.2fg | latG=%.2fg@roll=%.1fdeg(0.77-0.80g) | maxRearToe=%.2f maxRearCamb=%.2f maxFSteer=%.1f | cons=%.1fkWh/100km(13-16) range=%.0fkm(285-310) soc=%.1f%%",
     tag or "SUMMARY", distKm, bench.maxSpeedKmh,
     bench.peakDriveKw, bench.peakTorqueNm, bench.peakRegenKw, bench.peakOnePedalG,
     bench.peakLatG, bench.rollAtPeakLatG,
@@ -750,6 +777,140 @@ local function stepCrashRecorder(dt, spdKmh)
   end
 end
 
+local WHEEL_DEFS = {
+  {id = "FL", nIn = "fw1l", nOut = "fw1ll", isLeft = true},
+  {id = "FR", nIn = "fw1r", nOut = "fw1rr", isLeft = false},
+  {id = "RL", nIn = "rw1l", nOut = "rw1ll", isLeft = true},
+  {id = "RR", nIn = "rw1r", nOut = "rw1rr", isLeft = false},
+}
+
+local function nodeHasGroup(gField, target)
+  if gField == target then return true end
+  if type(gField) == "table" then
+    if gField[target] then return true end
+    for _, v in pairs(gField) do
+      if v == target then return true end
+    end
+  end
+  return false
+end
+
+local function startWheelDiag(dur)
+  wheelDiagBuf = {t = 0, dur = dur or 1.0, n = 0, spdSum = 0, w = {}}
+  for _, wd in ipairs(WHEEL_DEFS) do
+    wheelDiagBuf.w[wd.id] = {
+      toe = {}, camb = {},
+      hubAxMin = {}, hubAxMax = {}, hubRadMin = {}, hubRadMax = {},
+      tireAxMin = {}, tireAxMax = {}, tireRadMin = {}, tireRadMax = {},
+      hubSkewMax = 0,
+    }
+  end
+end
+
+local function stepWheelDiag(dt, spdKmh)
+  if wheelDiagCooldown > 0 then wheelDiagCooldown = wheelDiagCooldown - dt end
+  local strIn = math.abs(electrics.values.steering_input or 0)
+  if not wheelDiagBuf then
+    if wheelDiagCooldown <= 0 and not crashRec.active and spdKmh >= 20 and spdKmh <= 85 and strIn < 0.08 then
+      startWheelDiag(1.0)
+    else
+      return
+    end
+  end
+  local b = wheelDiagBuf
+  if crashRec.active or spdKmh < 10 then
+    wheelDiagBuf = nil
+    return
+  end
+  b.t = b.t + dt
+  b.n = b.n + 1
+  b.spdSum = b.spdSum + spdKmh
+
+  for _, wd in ipairs(WHEEL_DEFS) do
+    local rec = b.w[wd.id]
+    local pIn, pOut = safeNodePos(wd.nIn), safeNodePos(wd.nOut)
+    local toe, camb = wheelAngles(wd.nIn, wd.nOut, wd.isLeft)
+    rec.toe[b.n] = toe
+    rec.camb[b.n] = camb
+    if pIn and pOut then
+      local c = (pIn + pOut) * 0.5
+      local u = pOut - pIn
+      local uLen = u:length()
+      if uLen > 1e-4 then
+        u = u / uLen
+        local wn = wheelNodes[wd.id]
+        if wn then
+          for _, cid in ipairs(wn.hub) do
+            local p = obj:getNodePosition(cid)
+            if p then
+              local d = p - c
+              local ax = d:dot(u)
+              local rad = (d - u * ax):length()
+              if not rec.hubAxMin[cid] or ax < rec.hubAxMin[cid] then rec.hubAxMin[cid] = ax end
+              if not rec.hubAxMax[cid] or ax > rec.hubAxMax[cid] then rec.hubAxMax[cid] = ax end
+              if not rec.hubRadMin[cid] or rad < rec.hubRadMin[cid] then rec.hubRadMin[cid] = rad end
+              if not rec.hubRadMax[cid] or rad > rec.hubRadMax[cid] then rec.hubRadMax[cid] = rad end
+              local ax0 = wn.hubAx0[cid]
+              if ax0 then
+                local skew = math.abs(ax - ax0)
+                if skew > rec.hubSkewMax then rec.hubSkewMax = skew end
+              end
+            end
+          end
+          for _, cid in ipairs(wn.tire) do
+            local p = obj:getNodePosition(cid)
+            if p then
+              local d = p - c
+              local ax = d:dot(u)
+              local rad = (d - u * ax):length()
+              if not rec.tireAxMin[cid] or ax < rec.tireAxMin[cid] then rec.tireAxMin[cid] = ax end
+              if not rec.tireAxMax[cid] or ax > rec.tireAxMax[cid] then rec.tireAxMax[cid] = ax end
+              if not rec.tireRadMin[cid] or rad < rec.tireRadMin[cid] then rec.tireRadMin[cid] = rad end
+              if not rec.tireRadMax[cid] or rad > rec.tireRadMax[cid] then rec.tireRadMax[cid] = rad end
+            end
+          end
+        end
+      end
+    end
+  end
+
+  if b.t >= b.dur and b.n >= 10 then
+    local avgSpd = b.spdSum / b.n
+    local wheelHz = (avgSpd / 3.6) / (2 * math.pi * 0.3498)
+    log("I", "bmwi3_debug", string.format("WHEEL_DIAG spd=%.1fkm/h (1xRev=%.1fHz)", avgSpd, wheelHz))
+    for _, wd in ipairs(WHEEL_DEFS) do
+      local rec = b.w[wd.id]
+      local wn = wheelNodes[wd.id] or {hub = {}, tire = {}}
+      local toeP2P, _, toeZc = stats1d(rec.toe)
+      local cambP2P = select(1, stats1d(rec.camb))
+      local toeHz = toeZc / (2 * b.t)
+      local hAx, hRad, tAx, tRad = 0, 0, 0, 0
+      for cid, lo in pairs(rec.hubAxMin) do
+        local d = (rec.hubAxMax[cid] - lo) * 1000
+        if d > hAx then hAx = d end
+      end
+      for cid, lo in pairs(rec.hubRadMin) do
+        local d = (rec.hubRadMax[cid] - lo) * 1000
+        if d > hRad then hRad = d end
+      end
+      for cid, lo in pairs(rec.tireAxMin) do
+        local d = (rec.tireAxMax[cid] - lo) * 1000
+        if d > tAx then tAx = d end
+      end
+      for cid, lo in pairs(rec.tireRadMin) do
+        local d = (rec.tireRadMax[cid] - lo) * 1000
+        if d > tRad then tRad = d end
+      end
+      local skewDeg = math.deg(math.atan2(rec.hubSkewMax, 0.2413))
+      log("I", "bmwi3_debug", string.format(
+        "WHEEL_DIAG %s | knuckle(toeP2P=%.2fdeg cambP2P=%.2fdeg f=%.1fHz) | hub(axP2P=%.2fmm radP2P=%.2fmm skew=%.2fdeg n=%d) | tire(axP2P=%.2fmm radP2P=%.2fmm n=%d)",
+        wd.id, toeP2P, cambP2P, toeHz, hAx, hRad, skewDeg, #wn.hub, tAx, tRad, #wn.tire))
+    end
+    wheelDiagBuf = nil
+    wheelDiagCooldown = 12.0
+  end
+end
+
 local function initData()
   nodeByName, spawnPos, beamByPair, refLen = {}, {}, {}, {}
   closureMeta, closureWatch = {}, {}
@@ -762,6 +923,12 @@ local function initData()
   }
   testRunner = nil
   wobbleAudit = nil
+  wheelDiagBuf = nil
+  wheelDiagCooldown = 2.0
+  wheelNodes = {}
+  for _, wd in ipairs(WHEEL_DEFS) do
+    wheelNodes[wd.id] = {hub = {}, tire = {}, hubAx0 = {}}
+  end
   beamEventCount, brokenCount, deformedCount = 0, 0, 0
   spawnAuditDone, spawnTimer = false, 0
   summaryTimer, anomTimer = 0, 0
@@ -769,13 +936,35 @@ local function initData()
 
   if v and v.data and v.data.nodes then
     for cid, n in pairs(v.data.nodes) do
-      if type(n) == "table" and n.name then
-        nodeByName[n.name] = cid
-        if n.pos and n.pos.x then
-          spawnPos[n.name] = vec3(n.pos.x, n.pos.y, n.pos.z)
-        else
+      if type(n) == "table" then
+        if n.name then
+          nodeByName[n.name] = cid
+          if n.pos and n.pos.x then
+            spawnPos[n.name] = vec3(n.pos.x, n.pos.y, n.pos.z)
+          else
+            local p = obj:getNodePosition(cid)
+            if p then spawnPos[n.name] = vec3(p.x, p.y, p.z) end
+          end
+        end
+        if n.group then
+          for _, wd in ipairs(WHEEL_DEFS) do
+            if nodeHasGroup(n.group, "wheel_" .. wd.id) then
+              table.insert(wheelNodes[wd.id].hub, cid)
+            elseif nodeHasGroup(n.group, "tire_" .. wd.id) then
+              table.insert(wheelNodes[wd.id].tire, cid)
+            end
+          end
+        end
+      end
+    end
+    for _, wd in ipairs(WHEEL_DEFS) do
+      local pIn, pOut = spawnPos[wd.nIn], spawnPos[wd.nOut]
+      if pIn and pOut then
+        local c = (pIn + pOut) * 0.5
+        local u = (pOut - pIn):normalized()
+        for _, cid in ipairs(wheelNodes[wd.id].hub) do
           local p = obj:getNodePosition(cid)
-          if p then spawnPos[n.name] = vec3(p.x, p.y, p.z) end
+          if p then wheelNodes[wd.id].hubAx0[cid] = (p - c):dot(u) end
         end
       end
     end
@@ -911,8 +1100,12 @@ local function updateGFX(dt)
     local spdKmh = spdMs * 3.6
     stepCrashRecorder(dt, spdKmh)
     stepWobbleAudit(dt)
+    stepWheelDiag(dt, spdKmh)
     local thr = electrics.values.throttle or 0
     local brk = electrics.values.brake or 0
+    local thrIn = electrics.values.throttle_input or thr
+    local brkIn = electrics.values.brake_input or brk
+    local curRegenKw = 0
 
     if spdKmh > bench.maxSpeedKmh then bench.maxSpeedKmh = spdKmh end
 
@@ -923,6 +1116,7 @@ local function updateGFX(dt)
       if trq > bench.peakTorqueNm then bench.peakTorqueNm = trq end
       if kw > bench.peakDriveKw then bench.peakDriveKw = kw end
       if kw < -bench.peakRegenKw then bench.peakRegenKw = -kw end
+      if kw < 0 then curRegenKw = -kw end
     end
 
     local alpha = math.min(1, dt / 0.4)
@@ -932,9 +1126,44 @@ local function updateGFX(dt)
       local right = obj:getDirectionVectorRight()
       bench.rollAtPeakLatG = math.abs(math.deg(math.asin(math.max(-1, math.min(1, right.z)))))
     end
-    if spdKmh > 15 and thr < 0.02 and brk < 0.02 then
-      local decelG = math.abs((sensors.gy or 0) / 9.81)
-      if decelG > bench.peakOnePedalG and decelG < 0.8 then bench.peakOnePedalG = decelG end
+
+    local fwd = obj:getDirectionVector()
+    local fwdSpd = vel:dot(fwd)
+    local fwdDecelG = bench.prevFwdSpd and math.max(0, (bench.prevFwdSpd - fwdSpd) / (dt * 9.81)) or 0
+    bench.prevFwdSpd = fwdSpd
+    local opAlpha = math.min(1, dt / 0.25)
+    local coasting = (fwdSpd > 3.5 and thrIn < 0.02 and brkIn < 0.02 and not crashRec.active and bench.latGSmooth < 0.25)
+    if coasting then
+      bench.onePedalSmooth = bench.onePedalSmooth + opAlpha * (fwdDecelG - bench.onePedalSmooth)
+      if bench.onePedalSmooth > bench.peakOnePedalG and bench.onePedalSmooth < 0.5 then
+        bench.peakOnePedalG = bench.onePedalSmooth
+      end
+      if not bench.opActive and spdKmh >= 45 then
+        bench.opActive = true
+        bench.opStartSpd = spdKmh
+        bench.opTime = 0
+        bench.opPeakG = 0
+        bench.opPeakKw = 0
+        bench.opMaxBrk = 0
+      end
+      if bench.opActive then
+        bench.opTime = bench.opTime + dt
+        if bench.onePedalSmooth > bench.opPeakG then bench.opPeakG = bench.onePedalSmooth end
+        if curRegenKw > bench.opPeakKw then bench.opPeakKw = curRegenKw end
+        if brk > bench.opMaxBrk then bench.opMaxBrk = brk end
+      end
+    else
+      if bench.opActive then
+        local dSpd = bench.opStartSpd - spdKmh
+        if bench.opTime >= 1.5 and dSpd >= 20 then
+          local avgG = (dSpd / 3.6) / (bench.opTime * 9.81)
+          log("I", "bmwi3_debug", string.format(
+            "BENCH_ONEPEDAL %.1f->%.1fkm/h in %.2fs | avg=%.2fg peak=%.2fg (real 0.13-0.18g) | regen=%.1fkW(50) blendBrk=%.2f",
+            bench.opStartSpd, spdKmh, bench.opTime, avgG, bench.opPeakG, bench.opPeakKw, bench.opMaxBrk))
+        end
+        bench.opActive = false
+      end
+      bench.onePedalSmooth = 0
     end
 
     -- 0-60 / 0-100 km/h benchmark
@@ -956,36 +1185,67 @@ local function updateGFX(dt)
       end
       if not bench.t60 and spdKmh >= 60 then
         bench.t60 = bench.accelTime
-        log("I", "bmwi3_debug", string.format("BENCH_0_60  time=%.2fs (real ~3.7s)", bench.t60))
+        log("I", "bmwi3_debug", string.format("BENCH_0_60  time=%.2fs (real 3.8s)", bench.t60))
       end
       if spdKmh >= 100 then
         local avgSlip = bench.accelSamples > 0 and (bench.accelSlipSum / bench.accelSamples * 100) or 0
         log("I", "bmwi3_debug", string.format(
-          "BENCH_0_100 time=%.2fs (real 7.3s) | 0-60=%.2fs | avgWheelspin=%.0f%% | peakPwr=%.1fkW",
-          bench.accelTime, bench.t60 or 0, avgSlip, bench.peakDriveKw))
+          "BENCH_0_100 time=%.2fs (real 7.3s) | 0-60=%.2fs (3.8s) | 60-100=%.2fs (3.8s) | avgWheelspin=%.0f%% | peakPwr=%.1fkW",
+          bench.accelTime, bench.t60 or 0, bench.t60 and (bench.accelTime - bench.t60) or 0, avgSlip, bench.peakDriveKw))
         bench.accelState = "done"
       elseif bench.accelTime > 20 or brk > 0.2 then
         bench.accelState = "idle"
       end
     end
 
-    -- 100-0 km/h braking benchmark
-    if not bench.brakeActive and spdKmh >= 95 and brk > 0.5 then
+    -- Hard braking benchmark (triggers from >=55 km/h with >50% brake pedal)
+    if not bench.brakeActive and spdKmh >= 55 and brkIn > 0.5 and not crashRec.active then
       bench.brakeActive = true
       bench.brakeStartPos = vec3(pos.x, pos.y, pos.z)
       bench.brakeStartSpeed = spdKmh
+      bench.brakeStartHeading = vec3(fwd.x, fwd.y, 0):normalized()
       bench.brakePeakG = 0
+      bench.brakeTime = 0
+      bench.brakeAbsTime = 0
+      bench.brakeMaxYawDeg = 0
+      bench.brakeMaxSlip = {FL = 0, FR = 0, RL = 0, RR = 0}
+      bench.brakeMaxTempF = 0
+      bench.brakeMaxTempR = 0
     elseif bench.brakeActive then
+      bench.brakeTime = bench.brakeTime + dt
+      if (electrics.values.absActive or 0) > 0.5 then bench.brakeAbsTime = bench.brakeAbsTime + dt end
       local decelG = math.abs((sensors.gy or 0) / 9.81)
-      if decelG > bench.brakePeakG then bench.brakePeakG = decelG end
+      if decelG > bench.brakePeakG and decelG < 2.5 then bench.brakePeakG = decelG end
+      local curH = vec3(fwd.x, fwd.y, 0)
+      if curH:length() > 1e-4 and bench.brakeStartHeading then
+        curH:normalize()
+        local yawD = math.deg(math.acos(math.max(-1, math.min(1, curH:dot(bench.brakeStartHeading)))))
+        if yawD > bench.brakeMaxYawDeg then bench.brakeMaxYawDeg = yawD end
+      end
+      if wheels and wheels.wheels and spdMs > 5.0 then
+        for _, w in pairs(wheels.wheels) do
+          if w.name and bench.brakeMaxSlip[w.name] ~= nil then
+            local wSpd = math.abs((w.angularVelocity or 0) * (w.radius or 0.35))
+            local slip = math.max(0, math.min(1, (spdMs - wSpd) / spdMs))
+            if slip > bench.brakeMaxSlip[w.name] then bench.brakeMaxSlip[w.name] = slip end
+            local temp = w.brakeCoreTemperature or 0
+            if w.name:sub(1, 1) == "F" and temp > bench.brakeMaxTempF then bench.brakeMaxTempF = temp end
+            if w.name:sub(1, 1) == "R" and temp > bench.brakeMaxTempR then bench.brakeMaxTempR = temp end
+          end
+        end
+      end
       if spdKmh < 1.0 then
         local stopM = vec3(pos.x - bench.brakeStartPos.x, pos.y - bench.brakeStartPos.y, 0):length()
         local norm100 = stopM * (100 / bench.brakeStartSpeed) ^ 2
+        local avgG = (bench.brakeStartSpeed / 3.6) / (math.max(0.05, bench.brakeTime) * 9.81)
+        local absPct = bench.brakeTime > 0 and (bench.brakeAbsTime / bench.brakeTime * 100) or 0
+        local ms = bench.brakeMaxSlip
         log("I", "bmwi3_debug", string.format(
-          "BENCH_BRAKE from=%.1fkm/h dist=%.1fm (norm100=%.1fm, real ~36.5m) | peakDecel=%.2fg",
-          bench.brakeStartSpeed, stopM, norm100, bench.brakePeakG))
+          "BENCH_BRAKE from=%.1fkm/h dist=%.1fm (norm100=%.1fm, real 35.5m) | avg=%.2fg peak=%.2fg | ABS=%.0f%% yaw=%.1fdeg | maxSlip FL=%.0f%% FR=%.0f%% RL=%.0f%% RR=%.0f%% | rotorC F=%.0f R=%.0f",
+          bench.brakeStartSpeed, stopM, norm100, avgG, bench.brakePeakG, absPct, bench.brakeMaxYawDeg,
+          ms.FL * 100, ms.FR * 100, ms.RL * 100, ms.RR * 100, bench.brakeMaxTempF, bench.brakeMaxTempR))
         bench.brakeActive = false
-      elseif brk < 0.2 then
+      elseif brkIn < 0.2 or crashRec.active then
         bench.brakeActive = false
       end
     end
@@ -1068,6 +1328,7 @@ M.onBeamDeformed = onBeamDeformed
 M.check = function() pcall(logFullCheck, "CHECK") end
 M.crashReport = function() pcall(logCrashReport, "REPORT") end
 M.wobble = function(dur) pcall(startWobbleAudit, "WOBBLE", tonumber(dur) or 1.0) end
+M.wheelDiag = function(dur) pcall(startWheelDiag, tonumber(dur) or 1.0) end
 M.checkGlass = function() pcall(inspectGlassMaterials) end
 M.testClosures = function() pcall(startClosureTest, nil) end
 M.testClosure = function(id) pcall(startClosureTest, id) end

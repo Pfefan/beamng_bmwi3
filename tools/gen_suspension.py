@@ -14,7 +14,7 @@ FFB_COEF = 10.0  # scales with 5 MN/m hydro spring (BeamNG FFB reads hydro displ
 G = 9.81
 V = lambda *a: np.array(a, float)
 
-WHEEL_HUB_KG, WHEEL_TIRE_KG = 11.2, 5.6
+WHEEL_HUB_KG, WHEEL_TIRE_KG = 9.2, 7.4
 NW = dict(ax=4.0, kb=5.0, ku=4.0, ks=3.0, kc=4.0, mount=3.0, tower=8.0, sb=5.0)
 KS_KN, KS_ARM, KS_ANCH = 5.0e6, 5.0e6, 3.5e6
 ANCHOR_DEFORM = 45000
@@ -424,30 +424,32 @@ def emit_wheeldata(w, d, axle, WN, names, v):
     W = lambda s: w('        ' + s)
     W('{"hasTire":true,"disableMeshBreaking":false,"disableHubMeshBreaking":false},')
     W(f'{{"radius":{TIRE_R:.4f},"tireWidth":{v["width"]:.3f},"hubRadius":{RIM_R:.4f},"hubWidth":{v["hub_w"]:.3f},"wheelOffset":0,"numRays":{12 if robust else 20}}},')
-    W('{"hubTreadBeamSpring":651000,"hubTreadBeamDamp":10,"hubPeripheryBeamSpring":651000,"hubPeripheryBeamDamp":10},')
-    W('{"hubSideBeamSpring":701000,"hubSideBeamDamp":10,"hubBeamDeform":40000,"hubBeamStrength":78000},')
+    W('{"hubTreadBeamSpring":651000,"hubTreadBeamDamp":12,"hubPeripheryBeamSpring":651000,"hubPeripheryBeamDamp":12},')
+    W('{"hubSideBeamSpring":701000,"hubSideBeamDamp":12,"hubBeamDeform":40000,"hubBeamStrength":78000},')
     W(f'{{"hubWeight":{WHEEL_HUB_KG},"tireWeight":{WHEEL_TIRE_KG},"hubNodeMaterial":"|NM_METAL","hubFrictionCoef":0.5}},')
     reinf = 'false' if robust else 'true'
     W(f'{{"enableTireReinfBeams":false,"enableTireLbeams":true,"enableTireSideReinfBeams":false,"enableTreadReinfBeams":{reinf},"enableTirePeripheryReinfBeams":{reinf}}},')
-    W(f'{{"wheelSideBeamSpring":{side_k},"wheelSideBeamDamp":40,"wheelSideBeamSpringExpansion":301000,"wheelSideBeamDampExpansion":35}},')
+    W(f'{{"wheelSideBeamSpring":{side_k},"wheelSideBeamDamp":45,"wheelSideBeamSpringExpansion":301000,"wheelSideBeamDampExpansion":40}},')
     W('{"wheelSideTransitionZone":0.12,"wheelSideBeamPrecompression":0.97},')
     W('{"wheelReinfBeamSpring":25000,"wheelReinfBeamDamp":150,"wheelReinfBeamDampCutoffHz":500,"wheelReinfBeamPrecompression":0.98},')
-    W('{"wheelTreadBeamSpring":48000,"wheelTreadBeamDamp":60,"wheelTreadBeamDampCutoffHz":500,"wheelTreadBeamPrecompression":0.98},')
+    W('{"wheelTreadBeamSpring":48000,"wheelTreadBeamDamp":70,"wheelTreadBeamDampCutoffHz":500,"wheelTreadBeamPrecompression":0.98},')
     W('{"wheelTreadReinfBeamSpring":111000,"wheelTreadReinfBeamDamp":50,"wheelTreadReinfBeamDampCutoffHz":500,"wheelTreadReinfBeamPrecompression":0.98},')
     W('{"wheelPeripheryBeamSpring":40000,"wheelPeripheryBeamDamp":30,"wheelPeripheryBeamDampCutoffHz":500,"wheelPeripheryBeamPrecompression":0.98},')
     W('{"wheelPeripheryReinfBeamSpring":91000,"wheelPeripheryReinfBeamDamp":30,"wheelPeripheryReinfBeamDampCutoffHz":500,"wheelPeripheryReinfBeamPrecompression":0.98},')
     W(f'{{"nodeMaterial":"|NM_RUBBER","triangleCollision":false,"pressurePSI":{psi},"dragCoef":5}},')
     W('{"frictionCoef":1.0,"slidingFrictionCoef":1.0,"stribeckVelMult":1.2,"treadCoef":0.7,"noLoadCoef":1.35,"loadSensitivitySlope":0.000165,"fullLoadCoef":0.48,"softnessCoef":0.7},')
     W('{"wheelSideBeamDeform":22000,"wheelSideBeamStrength":28000,"wheelTreadBeamDeform":14000,"wheelTreadBeamStrength":18000,"wheelPeripheryBeamDeform":55000,"wheelPeripheryBeamStrength":55000},')
-    bt = 2450 if F else 1300
+    bt = 2350 if F else 950
     bt_type = '"vented-disc"' if F else '"disc"'
-    bt_vent = 1.0 if F else 0.5
+    bt_vent = 1.0 if F else 0.45
+    bt_mass = 5.4 if F else 3.6
+    abs_slip = 0.18 if F else 0.16
     if v['brakes']:
-        W(f'{{"brakeTorque":{bt},"brakeInputSplit":1,"brakeSplitCoef":1,"parkingTorque":{0 if F else 700},"brakeSpring":125}},')
-        W(f'{{"enableBrakeThermals":true,"brakeDiameter":0.28,"brakeMass":{4.0 if F else 3.0},"brakeType":{bt_type},"rotorMaterial":"steel","brakeVentingCoef":{bt_vent},"squealCoefNatural":0,"squealCoefLowSpeed":0}},')
+        W(f'{{"brakeTorque":{bt},"brakeInputSplit":1,"brakeSplitCoef":1,"parkingTorque":{0 if F else 1200},"brakeSpring":125}},')
+        W(f'{{"enableBrakeThermals":true,"brakeDiameter":0.28,"brakeMass":{bt_mass},"brakeType":{bt_type},"rotorMaterial":"steel","brakeVentingCoef":{bt_vent},"squealCoefNatural":0,"squealCoefLowSpeed":0}},')
     else:
         W('{"brakeTorque":0,"brakeInputSplit":1,"brakeSplitCoef":1,"parkingTorque":0,"brakeSpring":125,"enableBrakeThermals":false},')
-    W('{"enableABS":true,"absSlipRatioTarget":0.15},')
+    W(f'{{"absSlipRatioTarget":{abs_slip}}},')
     W('{"selfCollision":false,"collision":true},')
     for s_, tag, wd in (('r', 'R', 1), ('l', 'L', -1)):
         N = names[s_]; nm_ = ('F' if F else 'R') + tag

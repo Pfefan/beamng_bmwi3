@@ -6,10 +6,11 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 
 JBEAM = """{
 "bmwi3_DSE": {
-    "information":{"authors":"bmwi3 project","name":"BMW i3 Driving & Safety Electronics (DSC / ARB / Drive Modes)","value":500},
+    "information":{"authors":"bmwi3 project","name":"BMW i3 Driving & Safety Electronics (ABS / DSC / ARB / Drive Modes)","value":500},
     "slotType":"bmwi3_DSE",
     "slots":[
         ["type","default","description"],
+        ["bmwi3_DSE_ABS","bmwi3_DSE_ABS","Anti-Lock Braking System (ABS)"],
         ["bmwi3_DSE_ESC","bmwi3_DSE_ESC","Dynamic Stability Control (DSC)"],
         ["bmwi3_DSE_TC","bmwi3_DSE_TC","EV Traction Control (ARB)"],
         ["bmwi3_DSE_drivemodes","bmwi3_DSE_drivemodes","Drive Modes"],
@@ -30,6 +31,22 @@ JBEAM = """{
         "skewStiffnessFront":95000,
         "skewStiffnessRear":115000,
     },
+},
+"bmwi3_DSE_ABS": {
+    "information":{"authors":"bmwi3 project","name":"BMW i3 MK100 4-Channel ABS","value":250},
+    "slotType":"bmwi3_DSE_ABS",
+    "pressureWheels":[
+        ["name","hubGroup","group","node1:","node2:","nodeS","nodeArm:","wheelDir"],
+        {"enableABS":true,"absHz":100},
+    ],
+},
+"bmwi3_DSE_ABS_off": {
+    "information":{"authors":"bmwi3 project","name":"ABS Disabled (Test)","value":0},
+    "slotType":"bmwi3_DSE_ABS",
+    "pressureWheels":[
+        ["name","hubGroup","group","node1:","node2:","nodeS","nodeArm:","wheelDir"],
+        {"enableABS":false},
+    ],
 },
 "bmwi3_DSE_ESC": {
     "information":{"authors":"bmwi3 project","name":"BMW i3 Dynamic Stability Control (DSC)","value":250},

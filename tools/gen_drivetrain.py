@@ -7,7 +7,7 @@ from bmwi3_structure import anchors, zone_nodes
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 
 MOTOR_NODE_KG, RDIFF_KG, RTRA_KG = 7.0, 12.0, 8.0
-BATT_KG = 280.0
+BATT_KG = 274.0
 MOUNT_DEFORM = 40000
 MOUNT_DAMP = 300
 GEAR = 9.665
@@ -91,10 +91,10 @@ w('    "slots":[["type","default","description"],["bmwi3_differential_R","bmwi3_
 w('    "powertrain":[["type","name","inputName","inputIndex"],["electricMotor","rearMotor","dummy",0]],')
 w('    "rearMotor":{')
 w('        "torque":[["rpm","torque"],' + ",".join(f"[{a},{b}]" for a, b in torque) + '],')
-w(f'        "maxRPM":{MAXRPM},"maxRegenPower":50,"maxRegenTorque":120,"inertia":0.08,"friction":2,"dynamicFriction":0.0005,"electricalEfficiency":0.95,')
+w(f'        "maxRPM":{MAXRPM},"maxRegenPower":50,"maxRegenTorque":88,"inertia":0.08,"friction":2,"dynamicFriction":0.0005,"electricalEfficiency":0.95,')
 w('        "torqueReactionNodes:":["rtra","rem4l","rem4r"],"energyStorage":"mainBattery","uiName":"Rear Motor",')
 w('    },')
-w('    "vehicleController":{"shiftLogicName":"electricMotor","motorNames":["rearMotor"],"topSpeedLimitReverse":15,"onePedalRegenCoef":0.95,"onePedalFrictionBrakeCoef":1.0,"regenStrengthLevels":3,"defaultRegenStrength":3,"regenThrottleNeutralPoint":0.12},')
+w('    "vehicleController":{"shiftLogicName":"electricMotor","motorNames":["rearMotor"],"topSpeedLimitReverse":15,"onePedalRegenCoef":0.92,"onePedalFrictionBrakeCoef":0.15,"brakeRegenCoef":1.0,"regenStrengthLevels":3,"defaultRegenStrength":3,"regenThrottleNeutralPoint":0.10},')
 motor_nodes_beams()
 w('},')
 w('"bmwi3_motor_R_inert": {')
