@@ -7,6 +7,8 @@ ZIP = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, 'build', 'bmwi3_t
 ART = os.path.join(ROOT, 'build', 'art')
 LUA = os.path.join(ROOT, 'tools', 'lua')
 GAUGES = os.path.join(ROOT, 'tools', 'gauges_screen')
+INPUT_ACTIONS = os.path.join(ROOT, 'tools', 'input_actions.json')
+INPUTMAPS = os.path.join(ROOT, 'tools', 'inputmaps')
 files = sorted(glob.glob(os.path.join(SRC, '*.jbeam')) + glob.glob(os.path.join(SRC, '*.pc')) + glob.glob(os.path.join(SRC, 'info*.json')) + glob.glob(os.path.join(SRC, 'main.materials.json')))
 if os.path.join(SRC, 'info.json') not in files: sys.exit('no info.json in build dir')
 art_files = []
@@ -39,6 +41,12 @@ with zipfile.ZipFile(ZIP, 'w', zipfile.ZIP_DEFLATED) as z:
     for f in gauge_files:
         rel = os.path.relpath(f, GAUGES)
         z.write(f, f'vehicles/bmwi3/gauges_screen/{rel}')
+    if os.path.isfile(INPUT_ACTIONS):
+        z.write(INPUT_ACTIONS, f'vehicles/bmwi3/{os.path.basename(INPUT_ACTIONS)}')
+    if os.path.isdir(INPUTMAPS):
+        for fn in sorted(os.listdir(INPUTMAPS)):
+            if fn.endswith('.json'):
+                z.write(os.path.join(INPUTMAPS, fn), f'vehicles/bmwi3/inputmaps/{fn}')
 print(ZIP); [print('  vehicles/bmwi3/' + os.path.basename(f)) for f in files]
 for f in art_files:
     rel = os.path.relpath(f, ART)

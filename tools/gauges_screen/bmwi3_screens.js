@@ -11,7 +11,8 @@
   var distM = 0;
   var driveSec = 0;
   var lastTime = Date.now();
-  var currentMode = "comfort";
+  var currentEco = 0;       // 0 = Comfort, 1 = ECO PRO, 2 = ECO PRO+
+  var currentDsc = "dsc";   // "dsc" | "dtc" | "roller"
 
   function $(id) { return document.getElementById(id); }
 
@@ -57,7 +58,7 @@
 
   function cacheDom() {
     var ids = [
-      "cluster", "cl-speed", "cl-ready", "cl-gear", "cl-mode",
+      "cluster", "cl-speed", "cl-ready", "cl-gear", "cl-mode", "cl-dsc-badge",
       "cl-cons-val", "cl-trip", "cl-odo", "cl-range-val", "cl-batt-icon",
       "soc-fill-0", "soc-fill-1", "soc-fill-2", "soc-fill-3",
       "tt-turn-l", "tt-turn-r", "tt-lights", "tt-highbeam", "tt-dsc", "tt-abs", "tt-pbrake",
@@ -112,21 +113,43 @@
     if (el["id-soc-pct"]) el["id-soc-pct"].textContent = Math.round(pct) + "%";
   }
 
-  function setModeUi(modeStr) {
-    var m = (modeStr || "comfort").toLowerCase();
-    currentMode = m;
-    var badge = el["cl-mode"];
+  function renderModeUi() {
+    var ecoBadge = el["cl-mode"];
+    var dscBadge = el["cl-dsc-badge"];
     var idTxt = el["id-mode-txt"];
-    if (m.indexOf("dtc") >= 0) {
-      if (badge) { badge.textContent = "DTC"; badge.className = "cl-mode-badge mode-dtc"; }
-      if (idTxt) idTxt.textContent = "DTC";
-    } else if (m.indexOf("off") >= 0 || m.indexOf("roller") >= 0) {
-      if (badge) { badge.textContent = "ROLLER"; badge.className = "cl-mode-badge mode-off"; }
-      if (idTxt) idTxt.textContent = "DSC Off";
-    } else {
-      if (badge) { badge.textContent = "COMFORT"; badge.className = "cl-mode-badge"; }
-      if (idTxt) idTxt.textContent = "Comfort";
+
+    var ecoShort = currentEco === 2 ? "ECO PRO+" : (currentEco === 1 ? "ECO PRO" : "COMFORT");
+    var ecoLabel = currentEco === 2 ? "ECO PRO+" : (currentEco === 1 ? "ECO PRO" : "Comfort");
+    if (ecoBadge) {
+      ecoBadge.textContent = ecoShort;
+      ecoBadge.className = "cl-mode-badge" + (currentEco > 0 ? " mode-eco" : "");
     }
+
+    if (dscBadge) {
+      if (currentDsc === "dtc") {
+        dscBadge.textContent = "DTC";
+        dscBadge.className = "cl-dsc-badge mode-dtc";
+      } else if (currentDsc === "roller") {
+        dscBadge.textContent = "ROLLER";
+        dscBadge.className = "cl-dsc-badge mode-off";
+      } else {
+        dscBadge.textContent = "";
+        dscBadge.className = "cl-dsc-badge";
+      }
+    }
+
+    if (idTxt) {
+      var dscSuffix = currentDsc === "dtc" ? " • DTC" : (currentDsc === "roller" ? " • Roller" : "");
+      idTxt.textContent = ecoLabel + dscSuffix;
+    }
+  }
+
+  function setDscMode(modeStr) {
+    var m = (modeStr || "dsc").toLowerCase();
+    if (m.indexOf("dtc") >= 0) currentDsc = "dtc";
+    else if (m.indexOf("off") >= 0 || m.indexOf("roller") >= 0) currentDsc = "roller";
+    else currentDsc = "dsc";
+    renderModeUi();
   }
 
   window.setup = function (cfg) {
@@ -134,7 +157,7 @@
   };
 
   window.updateMode = function (data) {
-    if (data && data.modeName) setModeUi(data.modeName);
+    if (data && data.modeName) setDscMode(data.modeName);
   };
 
   window.updateData = function (data) {
@@ -206,10 +229,20 @@
     if (el["cl-trip"]) el["cl-trip"].textContent = tripKm.toFixed(1).padStart(5, "0");
     if (el["cl-odo"]) el["cl-odo"].textContent = Math.floor(odoKm).toString().padStart(5, "0");
 
-    // Drive mode detection fallback from electrics if updateMode wasn't called
-    if (e.hasABS === 0 || (e.esc === 0 && e.tcs === 0)) {
-      setModeUi("off");
+    // Independent Driving Experience (Comfort / ECO PRO / ECO PRO+) + DSC fallback
+    var newEco = e.bmwi3_ecoMode !== undefined ? Math.round(e.bmwi3_ecoMode) : currentEco;
+    var modeDirty = false;
+    if (newEco !== currentEco) {
+      currentEco = newEco;
+      modeDirty = true;
     }
+    if (e.hasABS === 0 || (e.esc === 0 && e.tcs === 0)) {
+      if (currentDsc !== "roller") {
+        currentDsc = "roller";
+        modeDirty = true;
+      }
+    }
+    if (modeDirty) renderModeUi();
 
     // Tell-tales
     setOn(el["tt-turn-l"], (e.signal_L || 0) > 0.5);

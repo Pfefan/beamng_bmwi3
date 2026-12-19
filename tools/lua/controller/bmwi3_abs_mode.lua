@@ -7,6 +7,46 @@ local rearMotor = nil
 local origMaxRegenTorque = nil
 local origMaxWantedRegenTorque = nil
 local regenEnabled = true
+local ecoLevel = 0       -- 0 = Comfort, 1 = ECO PRO (130 km/h), 2 = ECO PRO+ (90 km/h)
+local softCapKmh = 0     -- 0 = none, 130 = ECO PRO, 90 = ECO PRO+
+local kickdownLatched = false
+local quickAccessRegistered = false
+
+local ECO_MODES = {
+  [0] = { cap = 0,   label = "Comfort",              short = "COMFORT",  color = "238BE6", ring = 0.0 },
+  [1] = { cap = 130, label = "ECO PRO (130 km/h)",   short = "ECO PRO",  color = "1CA9E6", ring = 0.5 },
+  [2] = { cap = 90,  label = "ECO PRO+ (90 km/h)",   short = "ECO PRO+", color = "00C8FF", ring = 1.0 },
+}
+
+local function updateSimpleControlButtons()
+  local cfg = ECO_MODES[ecoLevel] or ECO_MODES[0]
+  local spc = extensions and extensions.ui_simplePowertrainControl
+  if spc and spc.setButton then
+    local ok, err = pcall(
+      spc.setButton,
+      "bmwi3_eco",
+      cfg.short,
+      "powertrain_motor_electric",
+      cfg.color,
+      nil,
+      "controller.getControllerSafe('bmwi3_abs_mode').cycleEcoMode()"
+    )
+    if not ok then
+      log("W", "bmwi3_abs_mode", "setButton failed: " .. tostring(err))
+    end
+  end
+end
+
+local function syncEcoUI(announce)
+  local cfg = ECO_MODES[ecoLevel] or ECO_MODES[0]
+  if electrics and electrics.values then
+    electrics.values.bmwi3_ecoMode = ecoLevel
+  end
+  updateSimpleControlButtons()
+  if announce and guihooks and guihooks.message then
+    guihooks.message("Drive Mode: " .. cfg.label, 3, "vehicle.bmwi3.ecomode")
+  end
+end
 
 local function applyABS(enabled)
   if not anyOrigABS then return end
@@ -51,6 +91,49 @@ local function applyRegen(enabled)
   end
 end
 
+local function applyEco(level, capKmh, announce)
+  local lvl = math.max(0, math.min(2, math.floor(tonumber(level) or 0)))
+  local cfg = ECO_MODES[lvl] or ECO_MODES[0]
+  ecoLevel = lvl
+  softCapKmh = (capKmh ~= nil) and (tonumber(capKmh) or 0) or cfg.cap
+  kickdownLatched = false
+  if ecoLevel == 0 and rearMotor then
+    rearMotor.torqueCoef = 1.0
+  end
+  syncEcoUI(announce == true)
+end
+
+local function setEcoMode(level, announce)
+  applyEco(level, nil, announce ~= false)
+end
+
+local function cycleEcoMode()
+  applyEco((ecoLevel + 1) % 3, nil, true)
+end
+
+local function registerQuickAccess()
+  if quickAccessRegistered then return end
+  local qa = core_quickAccess or (extensions and extensions.core_quickAccess)
+  if not (qa and qa.addEntry) then return end
+  quickAccessRegistered = true
+  pcall(qa.addEntry, {
+    level = "/powertrain/",
+    generator = function(entries)
+      local cfg = ECO_MODES[ecoLevel] or ECO_MODES[0]
+      table.insert(entries, {
+        title = "Drive Mode: " .. cfg.short,
+        priority = 35,
+        icon = "powertrain_motor_electric",
+        color = "#" .. cfg.color,
+        onSelect = function()
+          cycleEcoMode()
+          return {"reload"}
+        end
+      })
+    end
+  })
+end
+
 local function updateFixedStep(dt)
   if not regenEnabled then
     if electrics and electrics.values then
@@ -59,6 +142,34 @@ local function updateFixedStep(dt)
     end
     if rearMotor and rearMotor.instantMaxRegenTorque then
       rearMotor.instantMaxRegenTorque = 0
+    end
+  end
+
+  if rearMotor then
+    if ecoLevel > 0 then
+      local thrIn = (electrics and electrics.values and electrics.values.throttle_input) or 0
+      local spdKmh = math.abs((electrics and electrics.values and electrics.values.wheelspeed) or 0) * 3.6
+
+      -- Real BMW i3 kickdown detent: pushing past 96% overrides ECO pedal map & soft speed cap
+      -- until driver lifts back below 85%.
+      if thrIn >= 0.96 then
+        kickdownLatched = true
+      elseif thrIn < 0.85 then
+        kickdownLatched = false
+      end
+
+      if kickdownLatched then
+        rearMotor.torqueCoef = 1.0
+      else
+        local pedalCoef = (ecoLevel == 1) and (0.72 + 0.28 * thrIn) or (0.55 + 0.35 * thrIn)
+        local capCoef = 1.0
+        if softCapKmh > 0 and spdKmh > (softCapKmh - 4.0) then
+          capCoef = math.max(0.0, math.min(1.0, (softCapKmh + 1.0 - spdKmh) / 5.0))
+        end
+        rearMotor.torqueCoef = pedalCoef * capCoef
+      end
+    elseif rearMotor.torqueCoef ~= 1.0 then
+      rearMotor.torqueCoef = 1.0
     end
   end
 end
@@ -71,17 +182,24 @@ local function setParameters(parameters)
   if parameters.regenEnabled ~= nil then
     applyRegen(parameters.regenEnabled == true)
   end
+  if parameters.ecoLevel ~= nil or parameters.softCapKmh ~= nil then
+    applyEco(parameters.ecoLevel or 0, parameters.softCapKmh or 0)
+  end
 end
 
 local function reset()
   applyABS(true)
   applyRegen(true)
+  applyEco(0, 0, false)
 end
 
 local function init()
   origABS = {}
   anyOrigABS = false
   regenEnabled = true
+  ecoLevel = 0
+  softCapKmh = 0
+  kickdownLatched = false
   if wheels and wheels.wheels then
     for _, w in pairs(wheels.wheels) do
       if w.name then
@@ -95,12 +213,26 @@ local function init()
   if rearMotor then
     origMaxRegenTorque = rearMotor.maxRegenTorque
     origMaxWantedRegenTorque = rearMotor.maxWantedRegenTorque
+    rearMotor.torqueCoef = 1.0
   end
+  syncEcoUI(false)
+end
+
+local function initSecondStage()
+  registerQuickAccess()
+  syncEcoUI(false)
+  local hasSpc = (extensions and extensions.ui_simplePowertrainControl and extensions.ui_simplePowertrainControl.setButton) ~= nil
+  local hasQa = (core_quickAccess or (extensions and extensions.core_quickAccess)) ~= nil
+  log("I", "bmwi3_abs_mode", string.format("ECO UI ready | spc=%s qa=%s", tostring(hasSpc), tostring(hasQa)))
 end
 
 M.init = init
+M.initSecondStage = initSecondStage
 M.reset = reset
 M.setParameters = setParameters
 M.updateFixedStep = updateFixedStep
+M.updateSimpleControlButtons = updateSimpleControlButtons
+M.setEcoMode = setEcoMode
+M.cycleEcoMode = cycleEcoMode
 
 return M

@@ -135,27 +135,56 @@ html, body {
   background: rgba(20, 40, 62, 0.35);
 }
 
+.cl-mode-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
 .cl-mode-badge {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.8px;
-  padding: 3px 7px;
+  padding: 2px 6px;
   border-radius: 3px;
   border: 1px solid #35a0ff;
   color: #7cc8ff;
   background: rgba(24, 108, 198, 0.22);
+  white-space: nowrap;
 }
 
-.cl-mode-badge.mode-dtc {
+.cl-mode-badge.mode-eco {
+  border-color: #00c8ff;
+  color: #8ceeff;
+  background: rgba(0, 155, 220, 0.28);
+}
+
+.cl-dsc-badge {
+  display: none;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  border: 1px solid #f0a524;
+  color: #ffd070;
+  background: rgba(180, 110, 12, 0.28);
+  white-space: nowrap;
+}
+
+.cl-dsc-badge.mode-dtc {
+  display: inline-block;
   border-color: #f0a524;
   color: #ffd070;
-  background: rgba(180, 110, 12, 0.25);
+  background: rgba(180, 110, 12, 0.28);
 }
 
-.cl-mode-badge.mode-off {
+.cl-dsc-badge.mode-off {
+  display: inline-block;
   border-color: #7a8694;
   color: #c0ccd8;
-  background: rgba(90, 100, 112, 0.28);
+  background: rgba(90, 100, 112, 0.32);
 }
 
 /* Center column */

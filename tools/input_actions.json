@@ -1,0 +1,10 @@
+{
+  "bmwi3_cycle_eco_mode": {
+    "cat": "vehicle_specific",
+    "order": 10,
+    "ctx": "vlua",
+    "onDown": "controller.getControllerSafe('bmwi3_abs_mode').cycleEcoMode()",
+    "title": "Drive Mode: Comfort / ECO PRO / ECO PRO+",
+    "desc": "Cycles BMW i3 Driving Experience mode independently of DSC/DTC/Roller."
+  }
+}

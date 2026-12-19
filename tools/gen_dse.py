@@ -112,7 +112,7 @@ JBEAM = """{
     },
 },
 "bmwi3_DSE_drivemodes": {
-    "information":{"authors":"bmwi3 project","name":"BMW i3 Drive Modes (Comfort / DTC / DSC Off)","value":250},
+    "information":{"authors":"bmwi3 project","name":"BMW i3 DSC / Traction Modes (DSC On / DTC / Roller)","value":250},
     "slotType":"bmwi3_DSE_drivemodes",
     "controller":[
         ["fileName"],
@@ -141,11 +141,11 @@ JBEAM = """{
         ],
         "modes":{
             "comfort":{
-                "name":"Comfort",
+                "name":"DSC On",
                 "order":10,
                 "settings":[
                     ["type"],
-                    ["controller",{"controllerName":"gauges","modeName":"COMFORT","modeColor":"#238BE6"}],
+                    ["controller",{"controllerName":"gauges","modeName":"DSC","modeColor":"#238BE6"}],
                     ["simpleControlButton",{"buttonId":"dse","uiName":"DSC","icon":"powertrain_esc","color":"238BE6","offColor":"343434","offColorElectric":"dseWarningPulse"}],
                 ],
             },
