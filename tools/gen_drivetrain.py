@@ -43,11 +43,11 @@ NODE_HDR = '{"selfCollision":false},{"collision":false},{"nodeMaterial":"|NM_MET
 BEAM_HDR = '{"beamPrecompression":1,"beamType":"|NORMAL","beamLongBound":1.0,"beamShortBound":1.0},'
 
 def motor_nodes_beams():
-    w(f'    "nodes":[["id","posX","posY","posZ"],{NODE_HDR}{{"group":"bmwi3_rear_motor"}},')
+    w(f'    "nodes":[["id","posX","posY","posZ"],{NODE_HDR}{{"group":"bmwi3_rear_motor"}},{{"engineGroup":"rear_motor_block"}},')
     w(f'        {{"nodeWeight":{MOTOR_NODE_KG}}},')
     for n, p in mot.items():
         w(f'        ["{n}",{pos(p)}],')
-    w(f'        {{"group":"bmwi3_transaxle_R"}},{{"nodeWeight":{RTRA_KG}}},["rtra",{pos(RTRA)}],')
+    w(f'        {{"engineGroup":""}},{{"group":"bmwi3_transaxle_R"}},{{"nodeWeight":{RTRA_KG}}},["rtra",{pos(RTRA)}],')
     w('        {"group":""},],')
     w(f'    "beams":[["id1:","id2:"],{BEAM_HDR}')
     w('        {"beamSpring":2001000,"beamDamp":100,"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX"},')
@@ -87,7 +87,10 @@ w('    "powertrain":[["type","name","inputName","inputIndex"],["electricMotor","
 w('    "rearMotor":{')
 w('        "torque":[["rpm","torque"],' + ",".join(f"[{a},{b}]" for a, b in torque) + '],')
 w(f'        "maxRPM":{MAXRPM},"maxRegenPower":50,"maxRegenTorque":88,"inertia":0.08,"friction":1.0,"dynamicFriction":0.0004,"electricalEfficiency":0.95,')
-w('        "torqueReactionNodes:":["rtra","rem4l","rem4r"],"energyStorage":"mainBattery","uiName":"Rear Motor",')
+w('        "torqueReactionNodes:":["rtra","rem4l","rem4r"],"energyStorage":"mainBattery","engineBlock":{"[engineGroup]:":["rear_motor_block"]},"uiName":"Rear Motor","soundConfig":"soundConfigRear",')
+w('    },')
+w('    "soundConfigRear":{')
+w('        "sampleName":"ElectricMotor","mainGain":-12.5,"onLoadGain":1.0,"offLoadGain":0.40,"maxLoadMix":0.50,"minLoadMix":0.0,')
 w('    },')
 w('    "vehicleController":{"shiftLogicName":"electricMotor","motorNames":["rearMotor"],"topSpeedLimitReverse":15,"onePedalRegenCoef":0.92,"onePedalFrictionBrakeCoef":0.15,"brakeRegenCoef":1.0,"regenStrengthLevels":3,"defaultRegenStrength":3,"regenThrottleNeutralPoint":0.10},')
 motor_nodes_beams()

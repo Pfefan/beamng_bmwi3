@@ -125,8 +125,8 @@ JBEAM = """{
         "reverseSoundEvent":"event:>Engine>Pedestrian Warning>Version_01",
         "forwardSoundNode:":["fb2"],
         "reverseSoundNode:":["rb2"],
-        "warningMaxSpeed":9,
-        "warningVolume":0.45,
+        "warningMaxSpeed":7.0,
+        "warningVolume":0.50,
     },
     "driveModes":{
         "enabledModes":["comfort","dtc","off"],
