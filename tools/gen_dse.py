@@ -137,7 +137,7 @@ JBEAM = """{
             ["controller",{"controllerName":"yawControl","isEnabled":true}],
             ["controller",{"controllerName":"motorTorqueControl","tractionControl":"default","yawControl":"default"}],
             ["controller",{"controllerName":"brakeControl","tractionControl":"default","yawControl":"default"}],
-            ["controller",{"controllerName":"bmwi3_abs_mode","absEnabled":true}],
+            ["controller",{"controllerName":"bmwi3_abs_mode","absEnabled":true,"regenEnabled":true}],
         ],
         "modes":{
             "comfort":{
@@ -161,7 +161,7 @@ JBEAM = """{
                 ],
             },
             "off":{
-                "name":"Dyno / Roller (DSC+ABS Off)",
+                "name":"Dyno / Roller (DSC+ABS+Regen Off)",
                 "order":30,
                 "settings":[
                     ["type"],
@@ -169,7 +169,7 @@ JBEAM = """{
                     ["controller",{"controllerName":"yawControl","isEnabled":false}],
                     ["controller",{"controllerName":"motorTorqueControl"}],
                     ["controller",{"controllerName":"brakeControl"}],
-                    ["controller",{"controllerName":"bmwi3_abs_mode","absEnabled":false}],
+                    ["controller",{"controllerName":"bmwi3_abs_mode","absEnabled":false,"regenEnabled":false}],
                     ["controller",{"controllerName":"gauges","modeName":"ROLLER","modeColor":"#545454"}],
                     ["simpleControlButton",{"buttonId":"dse","uiName":"ROLLER","icon":"powertrain_esc","color":"545454","offColor":"343434","offColorElectric":"dseWarningPulse"}],
                 ],

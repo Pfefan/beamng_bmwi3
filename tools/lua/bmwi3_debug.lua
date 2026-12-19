@@ -16,10 +16,6 @@ local beamEventCount = 0
 local brokenCount = 0
 local deformedCount = 0
 local wobbleAudit = nil
-local wheelDiagBuf = nil
-local ffbBuf = {t = 0, n = 0, ffb = {}, dL = {}, dR = {}, flS = {}, frS = {}, spdSum = 0, strSum = 0}
-local bandBuf = nil
-local bandCooldown = {}
 
 local CLOSURES = {
   {
@@ -64,10 +60,6 @@ local closureMeta = {}
 local closureWatch = {}
 local testRunner = nil
 
-local function resetFfbBuf()
-  ffbBuf = {t = 0, n = 0, ffb = {}, dL = {}, dR = {}, flS = {}, frS = {}, spdSum = 0, strSum = 0}
-end
-
 local function pairKey(a, b)
   return a < b and (a .. ":" .. b) or (b .. ":" .. a)
 end
@@ -75,13 +67,6 @@ end
 local function safeNodePos(name)
   local cid = nodeByName[name]
   return cid and obj:getNodePosition(cid) or nil
-end
-
-local function beamLenMm(nameA, nameB)
-  local a, b = nodeByName[nameA], nodeByName[nameB]
-  if not a or not b then return 0 end
-  local cid = beamByPair[pairKey(a, b)]
-  return cid and (obj:getBeamLength(cid) * 1000) or 0
 end
 
 local function stats1d(arr)
@@ -332,184 +317,6 @@ local function beamRatio(nameA, nameB)
   return obj:getBeamLength(cid) / refLen[cid]
 end
 
-local function beamStressN(cid)
-  if not cid or not obj.getBeamStress then return 0 end
-  return obj:getBeamStress(cid) or 0
-end
-
-local function logFrontAudit(tag)
-  if not initialized or not v or not v.data or not v.data.beams then return end
-  tag = tag or "FRONT_AUDIT"
-
-  -- 1) Top stressed beams involving front suspension / steering / swaybar / front wheels
-  local isFrontSusp = function(n)
-    return n:match("^fw1") or n:match("^fk[busc]") or n:match("^fs[bt]") or n:match("^frk") or n:match("^fm[lu]") or n:match("^arb[f]")
-  end
-  local fBeams = {}
-  local supportActive = {}
-  for cid, b in pairs(v.data.beams) do
-    if type(b) == "table" and b.id1 and b.id2 then
-      local n1 = v.data.nodes[b.id1] and v.data.nodes[b.id1].name or ""
-      local n2 = v.data.nodes[b.id2] and v.data.nodes[b.id2].name or ""
-      if isFrontSusp(n1) or isFrontSusp(n2) then
-        local st = beamStressN(cid)
-        local rl = refLen[cid] or obj:getBeamRefLength(cid) or 0
-        local cl = obj:getBeamLength(cid) or rl
-        local dMm = (cl - rl) * 1000
-        local bType = b.beamType or "|NORMAL"
-        table.insert(fBeams, {n1 = n1, n2 = n2, st = st, absSt = math.abs(st), dMm = dMm, rl = rl, bType = bType, k = b.beamSpring or 0, pc = b.beamPrecompression or 1})
-        if bType == "|SUPPORT" and rl > 1e-4 and (cl / rl) < ((b.beamPrecompression or 1) + 0.02) then
-          table.insert(supportActive, string.format("%s-%s(r=%.3f<pc=%.2f,F=%.0fN)", n1, n2, cl / rl, b.beamPrecompression or 1, st))
-        end
-      end
-    end
-  end
-  table.sort(fBeams, function(a, b) return a.absSt > b.absSt end)
-  local topLines = {}
-  for i = 1, math.min(14, #fBeams) do
-    local x = fBeams[i]
-    table.insert(topLines, string.format("%s-%s[%.0fN,dL=%+.2fmm,%s]", x.n1, x.n2, x.st, x.dMm, x.bType))
-  end
-  log("I", "bmwi3_debug", string.format("%s_TOP_BEAMS %s", tag, table.concat(topLines, " | ")))
-  if #supportActive > 0 then
-    log("W", "bmwi3_debug", string.format("%s_SUPPORT_ACTIVE %s", tag, table.concat(supportActive, " ")))
-  else
-    log("I", "bmwi3_debug", string.format("%s_SUPPORT_ACTIVE none", tag))
-  end
-
-  -- 2) Front knuckle/hub/rack node displacements from spawn & velocities
-  local watchNodes = {"fw1l","fw1ll","fkbl","fkul","fksl","fkcl","fsbl","frkl","fw1r","fw1rr","fkbr","fkur","fksr","fkcr","fsbr","frkr"}
-  local baseVel = obj:getVelocity()
-  local refCid = nodeByName["t3"] or nodeByName["f3"]
-  local pRef = refCid and obj:getNodePosition(refCid) or vec3(0,0,0)
-  local sRef = (refCid and spawnPos["t3"]) or spawnPos["f3"] or vec3(0,0,0)
-  local nodeParts = {}
-  for _, nn in ipairs(watchNodes) do
-    local cid = nodeByName[nn]
-    if cid and spawnPos[nn] then
-      local curRel = obj:getNodePosition(cid) - pRef
-      local spRel = spawnPos[nn] - sRef
-      local d = (curRel - spRel) * 1000
-      local vRel = (obj:getNodeVelocityVector(cid) - baseVel):length()
-      table.insert(nodeParts, string.format("%s(d=%.1f,%.1f,%.1fmm v=%.3f)", nn, d.x, d.y, d.z, vRel))
-    end
-  end
-  log("I", "bmwi3_debug", string.format("%s_NODES %s", tag, table.concat(nodeParts, " ")))
-
-  -- 3) Hydro beams & FFB state
-  local hL = (nodeByName["fksl"] and nodeByName["frkl"]) and beamByPair[pairKey(nodeByName["fksl"], nodeByName["frkl"])] or nil
-  local hR = (nodeByName["fksr"] and nodeByName["frkr"]) and beamByPair[pairKey(nodeByName["fksr"], nodeByName["frkr"])] or nil
-  local fL, fR = beamStressN(hL), beamStressN(hR)
-  local ffbVal = hydros and hydros.forceAtWheel or 0
-  local ffbNorm = hydros and hydros.forceAtWheelNorm or 0
-  local ffbCoef = hydros and hydros.FFBcoef or (v.data.input and v.data.input.FFBcoef or 0)
-  local psMult = hydros and hydros.wheelPowerSteeringCoef or -1
-  log("I", "bmwi3_debug", string.format(
-    "%s_HYDRO stress(L=%.0fN R=%.0fN diff=%.0fN) len(L=%.2fmm R=%.2fmm) | ffb=%.3f norm=%.1f%% coef=%s psCoef=%.3f",
-    tag, fL, fR, fL - fR, beamLenMm("fksl", "frkl"), beamLenMm("fksr", "frkr"),
-    ffbVal, ffbNorm * 100, tostring(ffbCoef), tonumber(psMult) or -1))
-
-  -- 4) Wheel states (pressure, load, radius, slip, torque)
-  if wheels and wheels.wheels then
-    local wParts = {}
-    for _, w in pairs(wheels.wheels) do
-      if w.name then
-        table.insert(wParts, string.format(
-          "%s(F=%.0fN r=%.4fm psi=%.1f av=%.1f trq=%.0f brk=%.0f)",
-          w.name, math.abs(w.downForce or 0), w.radius or 0, (w.pressure or 0) / 6894.76,
-          w.angularVelocity or 0, w.torque or 0, w.brakingTorque or 0))
-      end
-    end
-    table.sort(wParts)
-    log("I", "bmwi3_debug", string.format("%s_WHEELS %s", tag, table.concat(wParts, " | ")))
-  end
-end
-
-local function bandForSpeed(spdKmh, strIn)
-  if spdKmh < 0.8 and math.abs(strIn) < 0.05 then return "0_STILL"
-  elseif spdKmh >= 4 and spdKmh <= 12 and math.abs(strIn) < 0.08 then return "1_LOW_8"
-  elseif spdKmh >= 35 and spdKmh <= 60 and math.abs(strIn) < 0.08 then return "2_MID_50"
-  elseif spdKmh >= 85 and spdKmh <= 120 and math.abs(strIn) < 0.08 then return "3_HI_100"
-  elseif spdKmh >= 125 and math.abs(strIn) < 0.08 then return "4_TOP_140"
-  end
-  return nil
-end
-
-local function stepBandDiag(dt, spdKmh, strIn, flSteer, frSteer, flCamb, frCamb, crashActive)
-  for k, cd in pairs(bandCooldown) do
-    if cd > 0 then bandCooldown[k] = cd - dt end
-  end
-  local bname = bandForSpeed(spdKmh, strIn)
-  if not bname or crashActive then
-    bandBuf = nil
-    return
-  end
-  if (bandCooldown[bname] or 0) > 0 then return end
-  if not bandBuf or bandBuf.name ~= bname then
-    bandBuf = {
-      name = bname, t = 0, n = 0, spdSum = 0,
-      ffb = {}, str = {}, fL = {}, fR = {}, fDiff = {},
-      flS = {}, frS = {}, flZ = {}, frZ = {}, loadFL = {}, loadFR = {},
-    }
-  end
-  local b = bandBuf
-  local n = b.n + 1
-  b.n = n
-  b.t = b.t + dt
-  b.spdSum = b.spdSum + spdKmh
-  b.ffb[n] = (hydros and hydros.forceAtWheelNorm or 0) * 100
-  b.str[n] = strIn
-  local hL = (nodeByName["fksl"] and nodeByName["frkl"]) and beamByPair[pairKey(nodeByName["fksl"], nodeByName["frkl"])] or nil
-  local hR = (nodeByName["fksr"] and nodeByName["frkr"]) and beamByPair[pairKey(nodeByName["fksr"], nodeByName["frkr"])] or nil
-  local sL, sR = beamStressN(hL), beamStressN(hR)
-  b.fL[n] = sL
-  b.fR[n] = sR
-  b.fDiff[n] = sL - sR
-  b.flS[n] = flSteer
-  b.frS[n] = frSteer
-  local pRef = safeNodePos("t3") or vec3(0,0,0)
-  local pFL = safeNodePos("fw1l")
-  local pFR = safeNodePos("fw1r")
-  local up = obj:getDirectionVectorUp()
-  b.flZ[n] = pFL and ((pFL - pRef):dot(up) * 1000) or 0
-  b.frZ[n] = pFR and ((pFR - pRef):dot(up) * 1000) or 0
-  local lFL, lFR = 0, 0
-  if wheels and wheels.wheels then
-    for _, w in pairs(wheels.wheels) do
-      if w.name == "FL" then lFL = math.abs(w.downForce or 0)
-      elseif w.name == "FR" then lFR = math.abs(w.downForce or 0) end
-    end
-  end
-  b.loadFL[n] = lFL
-  b.loadFR[n] = lFR
-
-  if b.t >= 1.0 and n >= 20 then
-    local avgSpd = b.spdSum / n
-    local ffbP2P, ffbRms, ffbZc = stats1d(b.ffb)
-    local ffbMean = 0; for i = 1, n do ffbMean = ffbMean + b.ffb[i] end; ffbMean = ffbMean / n
-    local strP2P, _, strZc = stats1d(b.str)
-    local dP2P, dRms, dZc = stats1d(b.fDiff)
-    local lP2P = select(1, stats1d(b.fL))
-    local rP2P = select(1, stats1d(b.fR))
-    local flSP2P, _, flSZc = stats1d(b.flS)
-    local frSP2P = select(1, stats1d(b.frS))
-    local flZP2P, _, flZZc = stats1d(b.flZ)
-    local frZP2P = select(1, stats1d(b.frZ))
-    local ldFLP2P = select(1, stats1d(b.loadFL))
-    local ldFRP2P = select(1, stats1d(b.loadFR))
-    local ffbHz = ffbZc / (2 * b.t)
-    local strHz = strZc / (2 * b.t)
-    local dHz = dZc / (2 * b.t)
-    local zHz = flZZc / (2 * b.t)
-    local revHz = (avgSpd / 3.6) / (2 * math.pi * 0.3498)
-    log("I", "bmwi3_debug", string.format(
-      "FFB_BAND %-9s spd=%.1fkm/h (1xRev=%.1fHz) | ffb(mean=%+.1f%% p2p=%.1f%% rms=%.1f%% %.1fHz) | strIn(p2p=%.3f %.1fHz) | hydroN(diffP2P=%.0fN %.1fHz L=%.0f R=%.0f) | steerP2P=(L:%.2f R:%.2fdeg) | hopZ=(L:%.1f R:%.1fmm %.1fHz) | loadP2P=(L:%.0f R:%.0fN)",
-      b.name, avgSpd, revHz, ffbMean, ffbP2P, ffbRms, ffbHz, strP2P, strHz, dP2P, dHz, lP2P, rP2P, flSP2P, frSP2P, flZP2P, frZP2P, zHz, ldFLP2P, ldFRP2P))
-    bandCooldown[b.name] = 12.0
-    bandBuf = nil
-  end
-end
-
 local function logFullCheck(tag)
   if not initialized then return end
   tag = tag or "CHECK"
@@ -578,7 +385,6 @@ local function logFullCheck(tag)
   log(issues == 0 and brokenCount == 0 and "I" or "W", "bmwi3_debug", string.format(
     "%s_VERDICT %s (closureIssues=%d broken=%d deformed=%d)",
     tag, (issues == 0 and brokenCount == 0) and "PASS" or "WARN", issues, brokenCount, deformedCount))
-  logFrontAudit(tag)
 end
 
 local function logSummary(tag)
@@ -946,26 +752,6 @@ local function stepWobbleAudit(dt)
   end
 end
 
-local function inspectGlassMaterials()
-  if not obj or not obj.queueGameEngineLua then return end
-  obj:queueGameEngineLua([[
-    local names = {"bmwi3_glass_ws","bmwi3_windscreen_dmg","bmwi3_glass_dmg","bmwi3_lamp_dmg"}
-    for _, nm in ipairs(names) do
-      local m = scenetree.findObject(nm)
-      if m then
-        log("I", "bmwi3_debug", string.format(
-          "MAT_CHECK %-22s tr=%s blend=%s ds=%s invN=%s opF=%s opM=%s bcM=%s",
-          nm, tostring(m:getField("translucent",0)), tostring(m:getField("translucentBlendOp",0)),
-          tostring(m:getField("doubleSided",0)), tostring(m:getField("invertBackFaceNormals",0)),
-          tostring(m:getField("opacityFactor",0)), tostring(m:getField("opacityMap",0)),
-          tostring(m:getField("baseColorMap",0))))
-      else
-        log("W", "bmwi3_debug", "MAT_CHECK " .. nm .. " NOT FOUND in scenetree")
-      end
-    end
-  ]])
-end
-
 local function stepCrashRecorder(dt, spdKmh)
   crashRec.simTime = crashRec.simTime + dt
   -- Keep a ~0.35s rolling buffer of recent speeds so impact speed is accurate even if decel began 1-2 frames early
@@ -1026,55 +812,6 @@ local function stepCrashRecorder(dt, spdKmh)
   end
 end
 
-local WHEEL_DEFS = {
-  {id = "FL", nIn = "fw1l", nOut = "fw1ll", isLeft = true},
-  {id = "FR", nIn = "fw1r", nOut = "fw1rr", isLeft = false},
-  {id = "RL", nIn = "rw1l", nOut = "rw1ll", isLeft = true},
-  {id = "RR", nIn = "rw1r", nOut = "rw1rr", isLeft = false},
-}
-
-local function startWheelDiag(dur)
-  wheelDiagBuf = {t = 0, dur = dur or 1.0, n = 0, spdSum = 0, w = {}}
-  for _, wd in ipairs(WHEEL_DEFS) do
-    wheelDiagBuf.w[wd.id] = {toe = {}, camb = {}}
-  end
-end
-
-local function stepWheelDiag(dt, spdKmh)
-  local b = wheelDiagBuf
-  if not b then return end
-  if crashRec.active then
-    wheelDiagBuf = nil
-    return
-  end
-  b.t = b.t + dt
-  b.n = b.n + 1
-  b.spdSum = b.spdSum + spdKmh
-
-  for _, wd in ipairs(WHEEL_DEFS) do
-    local rec = b.w[wd.id]
-    local toe, camb = wheelAngles(wd.nIn, wd.nOut, wd.isLeft)
-    rec.toe[b.n] = toe
-    rec.camb[b.n] = camb
-  end
-
-  if b.t >= b.dur and b.n >= 10 then
-    local avgSpd = b.spdSum / b.n
-    local wheelHz = (avgSpd / 3.6) / (2 * math.pi * 0.3498)
-    log("I", "bmwi3_debug", string.format("WHEEL_DIAG spd=%.1fkm/h (1xRev=%.1fHz)", avgSpd, wheelHz))
-    for _, wd in ipairs(WHEEL_DEFS) do
-      local rec = b.w[wd.id]
-      local toeP2P, _, toeZc = stats1d(rec.toe)
-      local cambP2P = select(1, stats1d(rec.camb))
-      local toeHz = toeZc / (2 * b.t)
-      log("I", "bmwi3_debug", string.format(
-        "WHEEL_DIAG %s | knuckle(toeP2P=%.2fdeg cambP2P=%.2fdeg f=%.1fHz)",
-        wd.id, toeP2P, cambP2P, toeHz))
-    end
-    wheelDiagBuf = nil
-  end
-end
-
 local function initData()
   nodeByName, spawnPos, beamByPair, refLen = {}, {}, {}, {}
   closureMeta, closureWatch = {}, {}
@@ -1087,13 +824,9 @@ local function initData()
   }
   testRunner = nil
   wobbleAudit = nil
-  wheelDiagBuf = nil
-  bandBuf = nil
-  bandCooldown = {}
   beamEventCount, brokenCount, deformedCount = 0, 0, 0
   spawnAuditDone, spawnTimer = false, 0
   summaryTimer, anomTimer = 0, 0
-  resetFfbBuf()
 
   if v and v.data and v.data.nodes then
     for cid, n in pairs(v.data.nodes) do
@@ -1156,7 +889,7 @@ local function initData()
   battery = energyStorage and energyStorage.getStorage("mainBattery") or nil
   resetBench()
   initialized = true
-  log("I", "bmwi3_debug", "READY | commands: bmwi3_debug.check() | frontAudit() | crashReport() | wobble() | wheelDiag() | checkGlass() | testClosures() | summary()")
+  log("I", "bmwi3_debug", "READY | commands: bmwi3_debug.check() | crashReport() | wobble() | testClosures() | summary()")
 end
 
 local function onBeamBroke(id, energy)
@@ -1238,7 +971,6 @@ local function updateGFX(dt)
     local spdKmh = spdMs * 3.6
     stepCrashRecorder(dt, spdKmh)
     stepWobbleAudit(dt)
-    stepWheelDiag(dt, spdKmh)
     local thr = electrics.values.throttle or 0
     local brk = electrics.values.brake or 0
     local thrIn = electrics.values.throttle_input or thr
@@ -1737,43 +1469,6 @@ local function updateGFX(dt)
       end
     end
 
-    stepBandDiag(dt, spdKmh, strIn, flSteer, frSteer, flCamb, frCamb, crashRec.active)
-
-    -- FFB rattle diagnostic (0.6s windows: always <25 km/h when p2p>2%, and >=25 km/h straight when p2p>10%)
-    if spdKmh >= 0.1 then
-      local n = ffbBuf.n + 1
-      ffbBuf.n = n
-      ffbBuf.t = ffbBuf.t + dt
-      ffbBuf.spdSum = ffbBuf.spdSum + spdKmh
-      ffbBuf.strSum = ffbBuf.strSum + strIn
-      ffbBuf.ffb[n] = (hydros and hydros.forceAtWheelNorm or 0) * 100
-      ffbBuf.dL[n] = beamLenMm("fksl", "frkl")
-      ffbBuf.dR[n] = beamLenMm("fksr", "frkr")
-      ffbBuf.flS[n] = flSteer
-      ffbBuf.frS[n] = frSteer
-      if ffbBuf.t >= 0.6 and n >= 10 then
-        local avgSpd = ffbBuf.spdSum / n
-        local avgStr = ffbBuf.strSum / n
-        local ffbP2P, ffbRms, ffbZc = stats1d(ffbBuf.ffb)
-        local dLP2P = select(1, stats1d(ffbBuf.dL))
-        local dRP2P = select(1, stats1d(ffbBuf.dR))
-        local flSP2P = select(1, stats1d(ffbBuf.flS))
-        local frSP2P = select(1, stats1d(ffbBuf.frS))
-        local ffbHz = ffbZc / (2 * ffbBuf.t)
-        local ray28Hz = 28 * ((avgSpd / 3.6) / (2 * math.pi * 0.3498))
-        local logLow = (avgSpd < 25 and ffbP2P > 2.0)
-        local logHigh = (avgSpd >= 25 and math.abs(avgStr) < 0.15 and ffbP2P > 10.0)
-        if logLow or logHigh then
-          log("I", "bmwi3_debug", string.format(
-            "FFB_DIAG spd=%.1fkm/h str=%.2f | ffbP2P=%.1f%% rms=%.1f%% ffbHz=%.1fHz (28ray=%.1fHz) | hydroP2P=(L:%.2fmm R:%.2fmm) steerP2P=(L:%.2fdeg R:%.2fdeg)",
-            avgSpd, avgStr, ffbP2P, ffbRms, ffbHz, ray28Hz, dLP2P, dRP2P, flSP2P, frSP2P))
-        end
-        resetFfbBuf()
-      end
-    elseif ffbBuf.n > 0 then
-      resetFfbBuf()
-    end
-
     summaryTimer = summaryTimer + dt
     if summaryTimer >= 30 and bench.distM > 20 then
       summaryTimer = 0
@@ -1793,11 +1488,8 @@ M.updateGFX = updateGFX
 M.onBeamBroke = onBeamBroke
 M.onBeamDeformed = onBeamDeformed
 M.check = function() pcall(logFullCheck, "CHECK") end
-M.frontAudit = function() pcall(logFrontAudit, "FRONT_AUDIT") end
 M.crashReport = function() pcall(logCrashReport, "REPORT") end
 M.wobble = function(dur) pcall(startWobbleAudit, "WOBBLE", tonumber(dur) or 1.0) end
-M.wheelDiag = function(dur) pcall(startWheelDiag, tonumber(dur) or 1.0) end
-M.checkGlass = function() pcall(inspectGlassMaterials) end
 M.testClosures = function() pcall(startClosureTest, nil) end
 M.testClosure = function(id) pcall(startClosureTest, id) end
 M.summary = function() pcall(logSummary, "SUMMARY") end
