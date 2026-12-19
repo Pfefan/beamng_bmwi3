@@ -350,13 +350,20 @@ def emit_suspension(w, d, axle, PN, WN, nodes, beams, names):
     w('        {"dampCutoffHz":""},')
     if F:
         # Steering damper (parallel to hydro, so it absorbs knuckle chatter instead of injecting damping noise into FFB).
+        # ks-mlf and kc-mlr also carry steering lock-stop bounds (clear across -36..+46 deg & +-80 mm travel, hard-stop ~52 deg).
         w('        {"beamPrecompression":1,"beamType":"|BOUNDED","beamLongBound":1.0,"beamShortBound":1.0},')
         w('        {"beamSpring":0,"beamDamp":60,"beamDeform":16800,"beamStrength":42000},')
         w('        {"beamLimitSpring":0,"beamLimitDamp":0},')
         for s_ in ('l', 'r'):
             N = names[s_]
-            for a, b in ((N['ks'], N['mlf']), (N['ks'], N['mlr']), (N['kc'], N['mlf']), (N['kc'], N['mlr'])):
+            for a, b in ((N['ks'], N['mlr']), (N['kc'], N['mlf'])):
                 w(f'        ["{a}","{b}",{{"beamDampVelocitySplit":0.05,"beamDampFast":500,"dampCutoffHz":500}}],')
+        w('        {"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX","beamLimitSpring":3001000,"beamLimitDamp":250,"boundZone":0.02},')
+        for s_ in ('l', 'r'):
+            N = names[s_]
+            w(f'        ["{N["ks"]}","{N["mlf"]}",{{"beamShortBound":0.215,"beamDampVelocitySplit":0.05,"beamDampFast":500,"dampCutoffHz":500}}],')
+            w(f'        ["{N["kc"]}","{N["mlr"]}",{{"beamShortBound":0.185,"beamDampVelocitySplit":0.05,"beamDampFast":500,"dampCutoffHz":500}}],')
+        w('        {"boundZone":""},')
         w('        ' + base)
     c = d['c_spring']
     w(f'        {{"beamSpring":{int(round(d["k_spring"]))},"beamDamp":0,"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX","precompressionRange":{d["preload_range"]:.4f},"beamPrecompressionTime":0}},')
@@ -394,6 +401,19 @@ def emit_suspension(w, d, axle, PN, WN, nodes, beams, names):
         N, O = names[s_], names[opp]
         for a, b in ((N['kb'], O['mlf']), (N['kb'], O['mlr']), (N['ku'], O['muf']), (N['ku'], O['mur']), (N['n_in'], O['mlf']), (N['n_in'], O['muf'])):
             w(f'        ["{a}","{b}"],')
+    if F:
+        # Steering lock-stop |SUPPORT beams: clear across full normal lock (-36..+46 deg) and +-80 mm travel,
+        # but hard-stop the knuckle around ~50-55 deg so curb/snowbank hits cannot flip it over-center (FRONT_INVERT).
+        w('        {"beamType":"|SUPPORT","beamLongBound":3.0,"beamShortBound":1.0},')
+        w('        {"beamSpring":3001000,"beamDamp":250,"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX"},')
+        for s_ in ('l', 'r'):
+            N = names[s_]
+            for a, b, pc in (
+                (N['ks'], N['muf'], 0.750),
+                (N['kc'], N['rk'],  0.825),
+                (N['kc'], N['mur'], 0.795),
+            ):
+                w(f'        ["{a}","{b}",{{"beamPrecompression":{pc}}}],')
     w('        ' + base)
     w('    ],')
     if F:
@@ -416,20 +436,25 @@ def emit_wheeldata(w, d, axle, WN, names, v):
     F = d['F']
     label = f" ({v['label']})" if v['label'] else ''
     winter = v['tire'] == 'winter'
-    psi = 33 if F else 41
-    side_k = int(round(psi * (390 if winter else 400)))
+    psi_var = '$tirepressure_F' if F else '$tirepressure_R'
+    psi_default, psi_min, psi_max = (33, 26, 44) if F else (41, 30, 48)
     tw = v['width'] if F else v['r_width']
     hw = v['hub_w'] if F else v['r_hub_w']
     tire_kg = 7.3 if tw <= 0.16 else 7.7
     w(f'"{WN}": {{')
     w(f'    "information":{{"authors":"bmwi3 project","name":"BMW i3 {"Front" if F else "Rear"} Wheels & Brakes{label}","value":0}},')
     w(f'    "slotType":"bmwi3_wheeldata_{axle}",')
+    w('    "variables":[')
+    w('        ["name","type","unit","category","default","min","max","title","description"],')
+    w(f'        ["{psi_var}","range","PSI","Tires",{psi_default},{psi_min},{psi_max},"{"Front" if F else "Rear"} Tire Pressure","Relative to atmospheric pressure",{"{"}"stepDis":0.5{"}"}],')
+    w('    ],')
     w('    "pressureWheels":[')
     w('        ["name","hubGroup","group","node1:","node2:","nodeS","nodeArm:","wheelDir"],')
     W = lambda s: w('        ' + s)
     W('{"hasTire":true,"disableMeshBreaking":false,"disableHubMeshBreaking":false},')
     n_rays = 28 if F else 20
     ray_scale = 20.0 / n_rays
+    side_k_per_psi = round((390 if winter else 400) * ray_scale, 2)
     hub_tread_k = int(round(651000 * ray_scale))
     hub_side_k = int(round(701000 * ray_scale))
     hub_damp = round(12 * ray_scale)
@@ -438,14 +463,14 @@ def emit_wheeldata(w, d, axle, WN, names, v):
     W(f'{{"hubSideBeamSpring":{hub_side_k},"hubSideBeamDamp":{hub_damp},"hubBeamDeform":40000,"hubBeamStrength":78000}},')
     W(f'{{"hubWeight":{WHEEL_HUB_KG},"tireWeight":{tire_kg},"hubNodeMaterial":"|NM_METAL","hubFrictionCoef":0.5}},')
     W('{"enableTireReinfBeams":false,"enableTireLbeams":true,"enableTireSideReinfBeams":false,"enableTreadReinfBeams":true,"enableTirePeripheryReinfBeams":true},')
-    W(f'{{"wheelSideBeamSpring":{int(round(side_k*ray_scale))},"wheelSideBeamDamp":{round(45*ray_scale)},"wheelSideBeamSpringExpansion":{int(round(301000*ray_scale))},"wheelSideBeamDampExpansion":{round(40*ray_scale)}}},')
+    W(f'{{"wheelSideBeamSpring":"$={psi_var}*{side_k_per_psi}","wheelSideBeamDamp":{round(45*ray_scale)},"wheelSideBeamSpringExpansion":{int(round(301000*ray_scale))},"wheelSideBeamDampExpansion":{round(40*ray_scale)}}},')
     W('{"wheelSideTransitionZone":0.12,"wheelSideBeamPrecompression":0.97},')
     W(f'{{"wheelReinfBeamSpring":{int(round(25000*ray_scale))},"wheelReinfBeamDamp":{round(150*ray_scale)},"wheelReinfBeamDampCutoffHz":500,"wheelReinfBeamPrecompression":0.98}},')
     W(f'{{"wheelTreadBeamSpring":{int(round(48000*ray_scale))},"wheelTreadBeamDamp":{round(70*ray_scale)},"wheelTreadBeamDampCutoffHz":500,"wheelTreadBeamPrecompression":0.98}},')
     W(f'{{"wheelTreadReinfBeamSpring":{int(round(111000*ray_scale))},"wheelTreadReinfBeamDamp":{round(50*ray_scale)},"wheelTreadReinfBeamDampCutoffHz":500,"wheelTreadReinfBeamPrecompression":0.98}},')
     W(f'{{"wheelPeripheryBeamSpring":{int(round(40000*ray_scale))},"wheelPeripheryBeamDamp":{round(30*ray_scale)},"wheelPeripheryBeamDampCutoffHz":500,"wheelPeripheryBeamPrecompression":0.98}},')
     W(f'{{"wheelPeripheryReinfBeamSpring":{int(round(91000*ray_scale))},"wheelPeripheryReinfBeamDamp":{round(30*ray_scale)},"wheelPeripheryReinfBeamDampCutoffHz":500,"wheelPeripheryReinfBeamPrecompression":0.98}},')
-    W(f'{{"nodeMaterial":"|NM_RUBBER","triangleCollision":false,"pressurePSI":{psi},"dragCoef":3}},')
+    W(f'{{"nodeMaterial":"|NM_RUBBER","triangleCollision":false,"pressurePSI":"{psi_var}","dragCoef":3}},')
     if winter:
         W('{"frictionCoef":0.94,"slidingFrictionCoef":0.90,"stribeckVelMult":1.15,"treadCoef":0.92,"noLoadCoef":1.25,"loadSensitivitySlope":0.000170,"fullLoadCoef":0.46,"softnessCoef":0.78},')
     else:
