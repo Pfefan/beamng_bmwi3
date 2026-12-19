@@ -288,7 +288,7 @@ def emit_door(w, is_front, side, mass_acc):
     w('    ],')
     w('    "triangles":[')
     w('        ["id1:","id2:","id3:"],')
-    w(f'        {{"groundModel":"plastic"}},{{"dragCoef":10}},{{"group":"{grp}"}},')
+    w(f'        {{"groundModel":"plastic"}},{{"dragCoef":6,"liftCoef":4}},{{"group":"{grp}"}},')
     tris = [
         ('1', '2', '5'), ('1', '5', '4'), ('2', '3', '6'), ('2', '6', '5'),
         ('4', '5', '8'), ('4', '8', '7'), ('5', '6', '9'), ('5', '9', '8'),

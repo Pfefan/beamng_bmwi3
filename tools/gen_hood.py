@@ -182,7 +182,7 @@ def main():
     w('    ],')
     w('    "triangles":[')
     w('        ["id1:","id2:","id3:"],')
-    w('        {"groundModel":"plastic"},{"dragCoef":10},{"group":"bmwi3_hood"},')
+    w('        {"groundModel":"plastic"},{"dragCoef":8,"liftCoef":8},{"group":"bmwi3_hood"},')
     for i in range(len(rows) - 1):
         a, b = rows[i], rows[i + 1]
         for j in range(2):

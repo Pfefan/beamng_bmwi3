@@ -253,6 +253,29 @@ local function resetBench()
     skidEscTime = 0,
     skidMaxRearToe = 0,
     skidSamples = 0,
+    passState = "idle",
+    passTime = 0,
+    passPeakKw = 0,
+    cruiseT = 0,
+    cruiseSpd0 = 0,
+    cruiseSpdSum = 0,
+    cruiseKwSum = 0,
+    cruiseLoadFSum = 0,
+    cruiseLoadRSum = 0,
+    cruiseN = 0,
+    cruiseCooldown = 0,
+    coastActive = false,
+    coastStartSpd = 0,
+    coastS1 = 0,
+    coastSx = 0,
+    coastSxx = 0,
+    coastSy = 0,
+    coastSxy = 0,
+    coastPrevV = nil,
+    coastT = 0,
+    spawnMassKg = 1270,
+    spawnLoadF = 6000,
+    spawnLoadR = 6500,
   }
 end
 
@@ -301,6 +324,11 @@ local function logFullCheck(tag)
   local rlToe, rlCamb = wheelAngles("rw1l", "rw1ll", true)
   local rrToe, rrCamb = wheelAngles("rw1r", "rw1rr", false)
 
+  if tag == "SPAWN" and totalKg > 500 then
+    bench.spawnMassKg = totalKg
+    bench.spawnLoadF = (wLoads.FL or 0) + (wLoads.FR or 0)
+    bench.spawnLoadR = (wLoads.RL or 0) + (wLoads.RR or 0)
+  end
   log("I", "bmwi3_debug", string.format(
     "%s_MASS total=%.1fkg (chassis=%.1f wheels=%.1f) | loads(N) FL=%.0f FR=%.0f RL=%.0f RR=%.0f | align FL(s=%.1f c=%.1f) FR(s=%.1f c=%.1f) RL(t=%.2f c=%.1f) RR(t=%.2f c=%.1f)",
     tag, totalKg, chassisKg, wheelKg,
@@ -1007,6 +1035,7 @@ local function updateGFX(dt)
 
     if spdKmh > bench.maxSpeedKmh then bench.maxSpeedKmh = spdKmh end
 
+    local curDriveKw = 0
     if motor then
       local trq = motor.outputTorque1 or 0
       local av = motor.outputAV1 or 0
@@ -1015,6 +1044,7 @@ local function updateGFX(dt)
       if kw > bench.peakDriveKw then bench.peakDriveKw = kw end
       if kw < -bench.peakRegenKw then bench.peakRegenKw = -kw end
       if kw < 0 then curRegenKw = -kw end
+      curDriveKw = kw
     end
 
     local alpha = math.min(1, dt / 0.4)
@@ -1030,7 +1060,8 @@ local function updateGFX(dt)
     local fwdDecelG = bench.prevFwdSpd and math.max(0, (bench.prevFwdSpd - fwdSpd) / (dt * 9.81)) or 0
     bench.prevFwdSpd = fwdSpd
     local opAlpha = math.min(1, dt / 0.25)
-    local coasting = (fwdSpd > 3.5 and thrIn < 0.02 and brkIn < 0.02 and not crashRec.active and bench.latGSmooth < 0.25)
+    local gearIdx = electrics.values.gearIndex or 1
+    local coasting = (fwdSpd > 3.5 and gearIdx ~= 0 and thrIn < 0.02 and brkIn < 0.02 and not crashRec.active and bench.latGSmooth < 0.25)
     if coasting then
       bench.onePedalSmooth = bench.onePedalSmooth + opAlpha * (fwdDecelG - bench.onePedalSmooth)
       if bench.onePedalSmooth > bench.peakOnePedalG and bench.onePedalSmooth < 0.5 then
@@ -1094,6 +1125,119 @@ local function updateGFX(dt)
             bench.accelTime, bench.t60 or 0, bench.t60 and (bench.accelTime - bench.t60) or 0, avgSlip, bench.peakDriveKw))
           bench.accelState = "done"
         end
+      end
+    end
+
+    -- 80-120 km/h passing benchmark (WOT)
+    if spdKmh < 78 then
+      bench.passState = "armed"
+      bench.passTime = 0
+      bench.passPeakKw = 0
+    elseif bench.passState == "armed" and spdKmh >= 80 and thrIn >= 0.85 and brkIn < 0.1 then
+      bench.passState = "running"
+      bench.passTime = 0
+      bench.passPeakKw = curDriveKw
+    elseif bench.passState == "running" then
+      bench.passTime = bench.passTime + dt
+      if curDriveKw > bench.passPeakKw then bench.passPeakKw = curDriveKw end
+      if thrIn < 0.75 or brkIn > 0.1 or bench.passTime > 12 then
+        bench.passState = "idle"
+      elseif spdKmh >= 120 then
+        log("I", "bmwi3_debug", string.format(
+          "BENCH_80_120 time=%.2fs (real 5.1s) | peakPwr=%.1fkW",
+          bench.passTime, bench.passPeakKw))
+        bench.passState = "done"
+      end
+    end
+
+    -- Steady-state highway cruise & aero lift benchmark (>=80 km/h, +-3 km/h for 4s, level straight)
+    if bench.cruiseCooldown > 0 then bench.cruiseCooldown = bench.cruiseCooldown - dt end
+    local levelRoad = math.abs(fwd.z) < 0.026
+    local steadyOk = (spdKmh >= 80 and brkIn < 0.05 and bench.latGSmooth < 0.15 and levelRoad and not crashRec.active and bench.cruiseCooldown <= 0)
+    if steadyOk then
+      if bench.cruiseN == 0 or math.abs(spdKmh - bench.cruiseSpd0) > 3.0 then
+        bench.cruiseT = 0
+        bench.cruiseSpd0 = spdKmh
+        bench.cruiseSpdSum = 0
+        bench.cruiseKwSum = 0
+        bench.cruiseLoadFSum = 0
+        bench.cruiseLoadRSum = 0
+        bench.cruiseN = 0
+      end
+      local lf, lr = 0, 0
+      if wheels and wheels.wheels then
+        for _, w in pairs(wheels.wheels) do
+          if w.name == "FL" or w.name == "FR" then lf = lf + math.abs(w.downForce or 0)
+          elseif w.name == "RL" or w.name == "RR" then lr = lr + math.abs(w.downForce or 0) end
+        end
+      end
+      bench.cruiseT = bench.cruiseT + dt
+      bench.cruiseN = bench.cruiseN + 1
+      bench.cruiseSpdSum = bench.cruiseSpdSum + spdKmh
+      bench.cruiseKwSum = bench.cruiseKwSum + curDriveKw
+      bench.cruiseLoadFSum = bench.cruiseLoadFSum + lf
+      bench.cruiseLoadRSum = bench.cruiseLoadRSum + lr
+      if bench.cruiseT >= 4.0 and bench.cruiseN >= 20 then
+        local avgSpd = bench.cruiseSpdSum / bench.cruiseN
+        local avgKw = bench.cruiseKwSum / bench.cruiseN
+        local elecKw = avgKw / 0.92
+        local cons = avgSpd > 1 and (elecKw / avgSpd * 100) or 0
+        local estRange = cons > 0.1 and (37.9 / cons * 100) or 0
+        local vMs = avgSpd / 3.6
+        local wheelN = (avgKw * 1000 * 0.96) / math.max(1, vMs)
+        local estAeroN = math.max(0, wheelN - 0.0085 * bench.spawnMassKg * 9.81)
+        local estCdA = estAeroN / (0.5 * 1.225 * vMs * vMs)
+        local dLoadF = (bench.cruiseLoadFSum / bench.cruiseN) - bench.spawnLoadF
+        local dLoadR = (bench.cruiseLoadRSum / bench.cruiseN) - bench.spawnLoadR
+        log("I", "bmwi3_debug", string.format(
+          "BENCH_CRUISE spd=%.1fkm/h | pwr=%.1fkW cons=%.1fkWh/100km (real 13-16@100) range=%.0fkm | estCdA=%.2fm2 (real 0.69) | dLoad(N) F=%+.0f R=%+.0f",
+          avgSpd, elecKw, cons, estRange, estCdA, dLoadF, dLoadR))
+        bench.cruiseN = 0
+        bench.cruiseCooldown = 6.0
+      end
+    elseif bench.cruiseN > 0 then
+      bench.cruiseN = 0
+    end
+
+    -- Neutral coast-down aero/rolling fit (shift to N at >=100 km/h, coast down >=25 km/h)
+    local inNeutralCoast = (spdKmh >= 40 and gearIdx == 0 and thrIn < 0.02 and brkIn < 0.02 and levelRoad and bench.latGSmooth < 0.15 and not crashRec.active)
+    if not bench.coastActive then
+      if inNeutralCoast and spdKmh >= 100 then
+        bench.coastActive = true
+        bench.coastStartSpd = spdKmh
+        bench.coastS1, bench.coastSx, bench.coastSxx, bench.coastSy, bench.coastSxy = 0, 0, 0, 0, 0
+        bench.coastPrevV = fwdSpd
+        bench.coastT = 0
+      end
+    else
+      if inNeutralCoast and fwdSpd > 10 then
+        bench.coastT = bench.coastT + dt
+        if bench.coastPrevV then
+          local decel = (bench.coastPrevV - fwdSpd) / dt
+          if decel > 0.02 and decel < 2.0 then
+            local x = fwdSpd * fwdSpd
+            bench.coastS1 = bench.coastS1 + 1
+            bench.coastSx = bench.coastSx + x
+            bench.coastSxx = bench.coastSxx + x * x
+            bench.coastSy = bench.coastSy + decel
+            bench.coastSxy = bench.coastSxy + x * decel
+          end
+        end
+        bench.coastPrevV = fwdSpd
+      else
+        if bench.coastS1 >= 40 and (bench.coastStartSpd - spdKmh) >= 25 then
+          local denom = bench.coastS1 * bench.coastSxx - bench.coastSx * bench.coastSx
+          if math.abs(denom) > 1e-6 then
+            local slope = (bench.coastS1 * bench.coastSxy - bench.coastSx * bench.coastSy) / denom
+            local inter = (bench.coastSy - slope * bench.coastSx) / bench.coastS1
+            local cda = slope * bench.spawnMassKg / (0.5 * 1.225)
+            local crr = inter / 9.81
+            log("I", "bmwi3_debug", string.format(
+              "BENCH_COAST %.0f->%.0fkm/h (%.1fs) | CdA=%.3fm2 (real 0.690, Cd=%.3f) | Crr=%.4f (real ~0.0085)",
+              bench.coastStartSpd, spdKmh, bench.coastT, cda, cda / 2.38, crr))
+          end
+        end
+        bench.coastActive = false
       end
     end
 

@@ -120,7 +120,7 @@ def emit_front_bumper(w, mass_acc):
     w('    ],')
     w('    "triangles":[')
     w('        ["id1:","id2:","id3:"],')
-    w('        {"groundModel":"plastic"},{"dragCoef":8},{"group":"bmwi3_bumper_F"},')
+    w('        {"groundModel":"plastic"},{"dragCoef":11,"liftCoef":10},{"group":"bmwi3_bumper_F"},')
     for ri in range(2):
         a, b = rows[ri], rows[ri + 1]
         for i in range(4):
@@ -188,7 +188,7 @@ def emit_fender(w, side, mass_acc):
     w('    ],')
     w('    "triangles":[')
     w('        ["id1:","id2:","id3:"],')
-    w(f'        {{"groundModel":"plastic"}},{{"dragCoef":6}},{{"group":"bmwi3_fender_{tag}"}},')
+    w(f'        {{"groundModel":"plastic"}},{{"dragCoef":6,"liftCoef":4}},{{"group":"bmwi3_fender_{tag}"}},')
     tris = [('1', '2', '3'), ('3', '4', '5'), ('3', '5', '6')]
     for a, b, c in tris:
         u0, u1, u2 = outward_tri(nodes, n(a), n(b), n(c))
@@ -244,7 +244,7 @@ def emit_mirror(w, side, mass_acc):
     w('    ],')
     w('    "triangles":[')
     w('        ["id1:","id2:","id3:"],')
-    w(f'        {{"groundModel":"plastic"}},{{"dragCoef":4}},{{"group":"bmwi3_mirror_{S}"}},')
+    w(f'        {{"groundModel":"plastic"}},{{"dragCoef":11,"liftCoef":4}},{{"group":"bmwi3_mirror_{S}"}},')
     # Mirrors are convex tetrahedra; orient outward from car center so validate_jbeam winding check passes cleanly
     for a, b, c in (('1', '2', '3'), ('1', '3', '4'), ('2', '4', '3'), ('1', '4', '2')):
         u0, u1, u2 = outward_tri(nodes, n(a), n(b), n(c))

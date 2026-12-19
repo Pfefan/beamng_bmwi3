@@ -102,6 +102,27 @@ def balanced_weights():
     return dict(zip(names, weights)), targets[0]
 
 
+def aero_props(tri):
+    pts = np.array([NODES[n] for n in tri])
+    c = pts.mean(axis=0)
+    cr = np.cross(pts[1] - pts[0], pts[2] - pts[0])
+    ln = np.linalg.norm(cr)
+    if ln < 1e-8:
+        return (6, 4)
+    n = cr / ln
+    if n[2] < -0.6:
+        return (2, 0)
+    if n[2] > 0.6 and c[1] > -0.6:
+        return (7, 3)
+    if c[1] < -1.65:
+        return (2, 0)
+    if c[1] < -0.6 and c[2] > 1.15:
+        return (10, 10)
+    if c[1] > 1.65:
+        return (10, 3)
+    return (6, 4)
+
+
 def main():
     weights, body_mass = balanced_weights()
     out = []
@@ -186,19 +207,27 @@ def main():
     w('    ],')
     w('    "triangles":[')
     w('        ["id1:","id2:","id3:"],')
-    w('        {"dragCoef":10},{"groundModel":"metal"},{"triangleType":"NORMALTYPE"},')
+    w('        {"groundModel":"metal"},{"triangleType":"NORMALTYPE"},')
     wells = wheel_well_triangles()
     closure_open = closure_opening_triangles()
     noncol = wells | closure_open
-    for a, b, c in TRIANGLES:
-        if (a, b, c) not in noncol:
+    by_aero = defaultdict(list)
+    for tri in TRIANGLES:
+        if tri not in noncol:
+            by_aero[aero_props(tri)].append(tri)
+    for (dc, lc), tris in sorted(by_aero.items()):
+        w(f'        {{"dragCoef":{dc},"liftCoef":{lc}}},')
+        for a, b, c in tris:
             w(f'        ["{a}","{b}","{c}"],')
-    # Keep wheel-arch and closure-opening faces for aero drag without colliding against tires or hinged panels.
-    w('        {"triangleType":"NONCOLLIDABLE"},')
+    w('        {"triangleType":"NONCOLLIDABLE","dragCoef":5,"liftCoef":0},')
     for a, b, c in TRIANGLES:
-        if (a, b, c) in noncol:
+        if (a, b, c) in wells and (a, b, c) not in closure_open:
             w(f'        ["{a}","{b}","{c}"],')
-    w('        {"triangleType":"NORMALTYPE"},')
+    w('        {"dragCoef":0,"liftCoef":0},')
+    for a, b, c in TRIANGLES:
+        if (a, b, c) in closure_open:
+            w(f'        ["{a}","{b}","{c}"],')
+    w('        {"triangleType":"NORMALTYPE","dragCoef":6,"liftCoef":4},')
     w('    ],')
     w('},')
     w('}')

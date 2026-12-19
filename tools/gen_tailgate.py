@@ -203,7 +203,7 @@ def main():
     w('    ],')
     w('    "triangles":[')
     w('        ["id1:","id2:","id3:"],')
-    w('        {"groundModel":"plastic"},{"dragCoef":10},{"group":"bmwi3_tailgate"},')
+    w('        {"groundModel":"plastic"},{"dragCoef":11,"liftCoef":5},{"group":"bmwi3_tailgate"},')
     # Top hinge-pocket spoiler row stays NONCOLLIDABLE so it never snags roof nodes r6/r6l/r6r while rotating.
     w('        {"triangleType":"NONCOLLIDABLE"},')
     a, b = rows[0], rows[1]

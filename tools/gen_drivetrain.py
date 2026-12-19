@@ -15,7 +15,7 @@ MAXRPM = 11000  # caps top speed at ~150 km/h (i3 electronic limiter)
 
 torque = [
     [0, 250], [1000, 250], [2000, 250], [3000, 250], [4000, 250], [4500, 250], [4775, 250],
-    [5000, 239], [6000, 199], [7000, 170], [8000, 149], [9000, 133], [10000, 119], [11000, 109],
+    [5000, 239], [6000, 198], [7000, 162], [8000, 138], [9000, 120], [10000, 106], [11000, 95],
 ]
 
 yd = Y_R
@@ -86,7 +86,7 @@ w('    "slots":[["type","default","description"],["bmwi3_differential_R","bmwi3_
 w('    "powertrain":[["type","name","inputName","inputIndex"],["electricMotor","rearMotor","dummy",0]],')
 w('    "rearMotor":{')
 w('        "torque":[["rpm","torque"],' + ",".join(f"[{a},{b}]" for a, b in torque) + '],')
-w(f'        "maxRPM":{MAXRPM},"maxRegenPower":50,"maxRegenTorque":88,"inertia":0.08,"friction":2,"dynamicFriction":0.0005,"electricalEfficiency":0.95,')
+w(f'        "maxRPM":{MAXRPM},"maxRegenPower":50,"maxRegenTorque":88,"inertia":0.08,"friction":1.0,"dynamicFriction":0.0004,"electricalEfficiency":0.95,')
 w('        "torqueReactionNodes:":["rtra","rem4l","rem4r"],"energyStorage":"mainBattery","uiName":"Rear Motor",')
 w('    },')
 w('    "vehicleController":{"shiftLogicName":"electricMotor","motorNames":["rearMotor"],"topSpeedLimitReverse":15,"onePedalRegenCoef":0.92,"onePedalFrictionBrakeCoef":0.15,"brakeRegenCoef":1.0,"regenStrengthLevels":3,"defaultRegenStrength":3,"regenThrottleNeutralPoint":0.10},')
@@ -125,8 +125,8 @@ w('"bmwi3_halfshafts_R": {')
 w('    "information":{"authors":"bmwi3 project","name":"Rear Halfshafts","value":0},')
 w('    "slotType":"bmwi3_halfshafts_R",')
 w('    "powertrain":[["type","name","inputName","inputIndex"],')
-w('        ["shaft","wheelaxleRL","differential_R",1,{"uiName":"Rear Left Halfshaft","friction":1.29,"dynamicFriction":0.0017}],')
-w('        ["shaft","wheelaxleRR","differential_R",2,{"uiName":"Rear Right Halfshaft","friction":1.29,"dynamicFriction":0.0017}],')
+w('        ["shaft","wheelaxleRL","differential_R",1,{"uiName":"Rear Left Halfshaft","friction":0.80,"dynamicFriction":0.0012}],')
+w('        ["shaft","wheelaxleRR","differential_R",2,{"uiName":"Rear Right Halfshaft","friction":0.80,"dynamicFriction":0.0012}],')
 w('    ],')
 w('},')
 w('"bmwi3_battery_120": {')

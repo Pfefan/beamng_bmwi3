@@ -429,7 +429,7 @@ def emit_wheeldata(w, d, axle, WN, names, v):
     W('{"wheelTreadReinfBeamSpring":111000,"wheelTreadReinfBeamDamp":50,"wheelTreadReinfBeamDampCutoffHz":500,"wheelTreadReinfBeamPrecompression":0.98},')
     W('{"wheelPeripheryBeamSpring":40000,"wheelPeripheryBeamDamp":30,"wheelPeripheryBeamDampCutoffHz":500,"wheelPeripheryBeamPrecompression":0.98},')
     W('{"wheelPeripheryReinfBeamSpring":91000,"wheelPeripheryReinfBeamDamp":30,"wheelPeripheryReinfBeamDampCutoffHz":500,"wheelPeripheryReinfBeamPrecompression":0.98},')
-    W(f'{{"nodeMaterial":"|NM_RUBBER","triangleCollision":false,"pressurePSI":{psi},"dragCoef":5}},')
+    W(f'{{"nodeMaterial":"|NM_RUBBER","triangleCollision":false,"pressurePSI":{psi},"dragCoef":3}},')
     if winter:
         W('{"frictionCoef":0.94,"slidingFrictionCoef":0.90,"stribeckVelMult":1.15,"treadCoef":0.92,"noLoadCoef":1.25,"loadSensitivitySlope":0.000170,"fullLoadCoef":0.46,"softnessCoef":0.78},')
     else:
@@ -458,7 +458,7 @@ def emit_wheeldata(w, d, axle, WN, names, v):
     if not F:
         w('    "powertrain":[["type","name","inputName","inputIndex"],')
         for t_ in ('L', 'R'):
-            w(f'        ["shaft","spindleR{t_}","wheelaxleR{t_}",1,{{"connectedWheel":"R{t_}","uiName":"Rear {"Left" if t_=="L" else "Right"} Axle","friction":1.22,"dynamicFriction":0.0031,"electricsName":"wheelaxleR{t_}"}}],')
+            w(f'        ["shaft","spindleR{t_}","wheelaxleR{t_}",1,{{"connectedWheel":"R{t_}","uiName":"Rear {"Left" if t_=="L" else "Right"} Axle","friction":0.80,"dynamicFriction":0.0020,"electricsName":"wheelaxleR{t_}"}}],')
         w('    ],')
     w('},')
 
