@@ -25,7 +25,7 @@ JBEAM = """{
         ["drivingDynamics/supervisors/components/brakeControl",{"name":"brakeControl"}],
         ["adaptiveBrakeLights"],
         ["postCrashBrake",{"brakeThreshold":60}],
-        ["powerSteering",{"strengthFast":1.0,"strengthSlow":0.45,"speedSlow":1,"speedFast":12,"constantOffset":0}],
+        ["powerSteering",{"strengthFast":0.85,"strengthSlow":0.55,"speedSlow":2.0,"speedFast":25,"constantOffset":0}],
     ],
     "vehicleData":{
         "skewStiffnessFront":95000,
@@ -63,8 +63,8 @@ JBEAM = """{
                 ["yawAV",2.0,0.5,0.0,50,35],
                 ["slipAngle",1.8,0.8,0.0,8,25],
             ],
-            "yawAVThreshold":0.38,
-            "slipAngleThreshold":0.09,
+            "yawAVThreshold":0.42,
+            "slipAngleThreshold":0.11,
         },
     },
     "motorTorqueControl":{
@@ -73,11 +73,11 @@ JBEAM = """{
             "yawControlledMotors":["rearMotor"],
             "PIDSettings":[
                 ["type","kP","kI","kD","integralInCoef","integralOutCoef"],
-                ["yawAV",1.2,0.6,0.0,30,40],
-                ["slipAngle",1.8,0.8,0.0,8,25],
+                ["yawAV",1.0,0.25,0.0,20,60],
+                ["slipAngle",1.4,0.30,0.0,6,50],
             ],
-            "yawAVThreshold":0.38,
-            "slipAngleThreshold":0.09,
+            "yawAVThreshold":0.55,
+            "slipAngleThreshold":0.14,
         },
     },
 },
@@ -97,7 +97,7 @@ JBEAM = """{
         "tractionControl":{
             "wheelGroupSettings":[
                 ["motorName","slipThreshold","kP","kI","kD","integralInCoef","integralOutCoef"],
-                ["rearMotor",0.12,1.3,0.6,0.1,12,30],
+                ["rearMotor",0.18,1.1,0.4,0.1,10,45],
             ],
         },
     },
@@ -106,7 +106,7 @@ JBEAM = """{
         "tractionControl":{
             "wheelGroupSettings":[
                 ["motorName","slipThreshold","slipRangeThreshold","maxVelocity","kP","kI","kD","integralInCoef","integralOutCoef"],
-                ["rearMotor",0.14,0.20,12,1.0,0.5,0,10,35],
+                ["rearMotor",0.18,0.24,12,1.0,0.4,0,10,40],
             ],
         },
     },
@@ -153,8 +153,8 @@ JBEAM = """{
                 "order":20,
                 "settings":[
                     ["type"],
-                    ["controller",{"controllerName":"motorTorqueControl","tractionControl.isEnabled":true,"tractionControl.wheelGroupSettings.rearMotor.slipThreshold":0.25,"yawControl.isEnabled":true}],
-                    ["controller",{"controllerName":"brakeControl","tractionControl.isEnabled":true,"tractionControl.wheelGroupSettings.rearMotor.slipThreshold":0.20,"yawControl.isEnabled":true,"yawControl.slipAngleThreshold":0.12,"yawControl.yawAVThreshold":0.5}],
+                    ["controller",{"controllerName":"motorTorqueControl","tractionControl.isEnabled":true,"tractionControl.wheelGroupSettings.rearMotor.slipThreshold":0.28,"yawControl.isEnabled":true}],
+                    ["controller",{"controllerName":"brakeControl","tractionControl.isEnabled":true,"tractionControl.wheelGroupSettings.rearMotor.slipThreshold":0.24,"yawControl.isEnabled":true,"yawControl.slipAngleThreshold":0.16,"yawControl.yawAVThreshold":0.60}],
                     ["simpleControlButton",{"buttonId":"dse","uiName":"DTC","icon":"powertrain_esc","color":"E6A223","offColor":"343434","offColorElectric":"dseWarningPulse"}],
                 ],
             },
