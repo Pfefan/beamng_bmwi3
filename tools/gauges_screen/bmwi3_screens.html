@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>BMW i3 Cockpit Displays</title>
+  <link rel="stylesheet" href="bmwi3_screens.css">
+</head>
+<body>
+  <div id="atlas">
+    <!-- LEFT 4/9 (0..640 x 0..320): 5.7" Driver Instrument Cluster (bmwi3_v8_cluster) -->
+    <div id="cluster">
+      <div class="cl-glow"></div>
+
+      <!-- Top tell-tales -->
+      <div class="cl-telltales">
+        <div class="tt-left">
+          <span id="tt-turn-l" class="tt turn">&#9664;</span>
+          <span id="tt-lights" class="tt lights">LOW</span>
+          <span id="tt-highbeam" class="tt highbeam">HIGH</span>
+        </div>
+        <div class="tt-right">
+          <span id="tt-dsc" class="tt dsc">DSC</span>
+          <span id="tt-abs" class="tt abs">ABS</span>
+          <span id="tt-pbrake" class="tt pbrake">(P)</span>
+          <span id="tt-turn-r" class="tt turn">&#9654;</span>
+        </div>
+      </div>
+
+      <!-- Main 3-column cluster band -->
+      <div class="cl-main">
+        <!-- Left column: consumption + boxed gear + drive mode -->
+        <div class="cl-col-left">
+          <div class="cl-cons">
+            <span id="cl-cons-val">--.-</span>
+            <span class="cl-unit-sm">kWh/100km</span>
+          </div>
+          <div class="cl-gear-row">
+            <div id="cl-gear" class="cl-gear-box">P</div>
+            <div id="cl-mode" class="cl-mode-badge">COMFORT</div>
+          </div>
+        </div>
+
+        <!-- Center column: speed + READY + iconic curved CHARGE/ePOWER arc -->
+        <div class="cl-col-center">
+          <div class="cl-speed-row">
+            <div id="cl-speed" class="cl-speed-val">0</div>
+            <div class="cl-ready-col">
+              <div id="cl-ready" class="cl-ready">READY</div>
+              <div class="cl-speed-unit">km/h</div>
+            </div>
+          </div>
+          <svg id="cl-arc-svg" viewBox="0 0 280 68" class="cl-arc-svg">
+            <defs>
+              <linearGradient id="arcBgGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#4e5c6b" stop-opacity="0.55"/>
+                <stop offset="100%" stop-color="#1c2733" stop-opacity="0.9"/>
+              </linearGradient>
+              <linearGradient id="arcBlueGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#8ce0ff"/>
+                <stop offset="100%" stop-color="#1e88e5"/>
+              </linearGradient>
+              <linearGradient id="arcRegenGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#6ee2ff"/>
+                <stop offset="100%" stop-color="#0088cc"/>
+              </linearGradient>
+            </defs>
+            <!-- Curved perspective track populated by JS -->
+            <g id="arc-segments"></g>
+            <!-- Center zero marker -->
+            <polygon points="134,36 146,36 148,48 132,48" fill="#e8f6ff" stroke="#5bb8ff" stroke-width="0.8"/>
+            <text x="82" y="62" class="arc-lbl" text-anchor="middle">CHARGE</text>
+            <text x="198" y="62" class="arc-lbl" text-anchor="middle">ePOWER</text>
+          </svg>
+        </div>
+
+        <!-- Right column: Trip & Odo -->
+        <div class="cl-col-right">
+          <div class="cl-trip-lbl">Trip</div>
+          <div class="cl-trip-val"><span id="cl-trip">000.0</span> <span class="cl-unit-sm">km</span></div>
+          <div class="cl-odo-val"><span class="cl-unit-sm">Total</span> <span id="cl-odo">00000</span> <span class="cl-unit-sm">km</span></div>
+        </div>
+      </div>
+
+      <!-- Bottom iconic 4-segment BMW i3 SOC bar + range -->
+      <div class="cl-bottom">
+        <div id="cl-batt-icon" class="cl-batt-icon">
+          <svg viewBox="0 0 28 16" width="26" height="15">
+            <rect x="1" y="3" width="23" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="4" y="1" width="4" height="2" fill="currentColor"/>
+            <rect x="17" y="1" width="4" height="2" fill="currentColor"/>
+            <rect x="3.5" y="5.5" width="3.2" height="6" fill="currentColor"/>
+            <rect x="8.2" y="5.5" width="3.2" height="6" fill="currentColor"/>
+            <rect x="12.9" y="5.5" width="3.2" height="6" fill="currentColor"/>
+            <rect x="17.6" y="5.5" width="3.2" height="6" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="cl-soc-bars">
+          <div class="soc-seg"><div id="soc-fill-0" class="soc-fill"></div></div>
+          <div class="soc-seg"><div id="soc-fill-1" class="soc-fill"></div></div>
+          <div class="soc-seg"><div id="soc-fill-2" class="soc-fill"></div></div>
+          <div class="soc-seg"><div id="soc-fill-3" class="soc-fill"></div></div>
+        </div>
+        <div class="cl-range">
+          <span id="cl-range-val">295</span> <span class="cl-range-unit">km</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT 5/9 (640..1440 x 0..300): 10.25" Center iDrive 6 Widescreen (bmwi3_cabin_screen) -->
+    <div id="idrive">
+      <div class="id-horizon"></div>
+
+      <!-- Top status bar -->
+      <div class="id-topbar">
+        <span class="id-brand">BMW iDrive</span>
+        <div class="id-status">
+          <span id="id-temp">21°C</span>
+          <span class="id-sep">•</span>
+          <span>87.5 MHz</span>
+          <span id="id-clock" class="id-clock">12:00</span>
+        </div>
+      </div>
+
+      <!-- 3 ID6 Live Tiles -->
+      <div class="id-tiles-wrap">
+        <div class="id-chevron">&#8249;</div>
+
+        <!-- Tile 1: ConnectedDrive / eDrive -->
+        <div class="id-tile">
+          <div class="id-tile-hdr">
+            <svg class="id-hdr-ico" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.5"/><ellipse cx="10" cy="10" rx="4" ry="8" fill="none" stroke="currentColor" stroke-width="1.2"/><line x1="2" y1="10" x2="18" y2="10" stroke="currentColor" stroke-width="1.2"/></svg>
+            <span>ConnectedDrive</span>
+          </div>
+          <div class="id-tile-body id-edrive-body">
+            <svg class="id-globe" viewBox="0 0 120 120">
+              <defs>
+                <radialGradient id="globeGrad" cx="38%" cy="35%" r="65%">
+                  <stop offset="0%" stop-color="#35b6ff" stop-opacity="0.95"/>
+                  <stop offset="55%" stop-color="#0b5fb8" stop-opacity="0.85"/>
+                  <stop offset="100%" stop-color="#041d42" stop-opacity="0.95"/>
+                </radialGradient>
+              </defs>
+              <circle cx="60" cy="60" r="46" fill="url(#globeGrad)" stroke="#4cc4ff" stroke-width="1.2" opacity="0.85"/>
+              <ellipse cx="60" cy="60" rx="22" ry="46" fill="none" stroke="#85d8ff" stroke-width="1" opacity="0.55"/>
+              <ellipse cx="60" cy="60" rx="38" ry="46" fill="none" stroke="#85d8ff" stroke-width="0.9" opacity="0.4"/>
+              <ellipse cx="60" cy="60" rx="46" ry="18" fill="none" stroke="#85d8ff" stroke-width="1" opacity="0.5"/>
+              <line x1="14" y1="60" x2="106" y2="60" stroke="#85d8ff" stroke-width="1" opacity="0.45"/>
+            </svg>
+            <div class="id-edrive-overlay">
+              <div id="id-kw" class="id-kw-val">0 kW</div>
+              <div class="id-soc-row">SOC <span id="id-soc-pct">100%</span> • <span id="id-mode-txt">Comfort</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tile 2: My Vehicle (Highlighted center tile) -->
+        <div class="id-tile id-tile-active">
+          <div class="id-tile-hdr">
+            <svg class="id-hdr-ico" viewBox="0 0 22 18"><path d="M3 11 L5 5 L17 5 L19 11 L20 14 L2 14 Z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="6" cy="14" r="1.6" fill="currentColor"/><circle cx="16" cy="14" r="1.6" fill="currentColor"/></svg>
+            <span>My Vehicle</span>
+          </div>
+          <div class="id-tile-body id-car-body">
+            <div class="id-stats">
+              <div class="id-stat-row">
+                <svg class="id-stat-ico" viewBox="0 0 18 18"><path d="M5 3v4M11 3v4M3 7h10v2a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7zM8 13v3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+                <span id="id-cons">14.2</span> <span class="id-stat-unit">kWh/100km</span>
+              </div>
+              <div class="id-stat-row">
+                <svg class="id-stat-ico" viewBox="0 0 18 18"><circle cx="9" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="1.4"/><line x1="9" y1="10" x2="13" y2="6.5" stroke="currentColor" stroke-width="1.5"/></svg>
+                <span id="id-avgspd">0.0</span> <span class="id-stat-unit">km/h</span>
+              </div>
+            </div>
+            <!-- Front-view BMW i3 silhouette with signature i-blue kidney grilles -->
+            <svg class="id-i3-car" viewBox="0 0 180 96">
+              <!-- Tires -->
+              <rect x="26" y="72" width="18" height="20" rx="3" fill="#0b1016"/>
+              <rect x="136" y="72" width="18" height="20" rx="3" fill="#0b1016"/>
+              <!-- Side mirrors -->
+              <path d="M26 36 L14 38 L16 44 L28 43 Z" fill="#dbe6f2"/>
+              <path d="M154 36 L166 38 L164 44 L152 43 Z" fill="#dbe6f2"/>
+              <!-- Cabin / Windshield -->
+              <path d="M44 10 C60 6 120 6 136 10 L150 40 L30 40 Z" fill="#131c28" stroke="#6f879e" stroke-width="1.2"/>
+              <path d="M48 15 C64 12 116 12 132 15 L143 38 L37 38 Z" fill="#233447"/>
+              <!-- Black hood -->
+              <path d="M30 40 L150 40 L156 54 L24 54 Z" fill="#0c1118"/>
+              <!-- Silver/white front bumper -->
+              <path d="M24 54 L156 54 L158 76 C158 82 150 84 142 84 L38 84 C30 84 22 82 22 76 Z" fill="#d9e4ee"/>
+              <!-- Lower dark intake -->
+              <path d="M52 70 L128 70 L124 81 L56 81 Z" fill="#18222e"/>
+              <!-- Headlights (U-shaped LED) -->
+              <path d="M27 54 L52 57 L48 64 L27 62 Z" fill="#e8f6ff"/>
+              <path d="M153 54 L128 57 L132 64 L153 62 Z" fill="#e8f6ff"/>
+              <!-- Iconic BMW i-blue closed kidney grilles -->
+              <rect x="57" y="53" width="30" height="12" rx="4" fill="#121821" stroke="#36b5ff" stroke-width="2.2"/>
+              <rect x="93" y="53" width="30" height="12" rx="4" fill="#121821" stroke="#36b5ff" stroke-width="2.2"/>
+              <!-- BMW Roundel -->
+              <circle cx="90" cy="48" r="4.2" fill="#e6f2ff" stroke="#223040" stroke-width="1"/>
+              <circle cx="90" cy="48" r="2.6" fill="#1e88e5"/>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Tile 3: Notifications -->
+        <div class="id-tile">
+          <div class="id-tile-hdr">
+            <svg class="id-hdr-ico" viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="6" y1="8" x2="14" y2="8" stroke="currentColor" stroke-width="1.3"/><line x1="6" y1="11.5" x2="11" y2="11.5" stroke="currentColor" stroke-width="1.3"/></svg>
+            <span>Notifications</span>
+          </div>
+          <div class="id-tile-body id-notif-body">
+            <div id="id-notif-box" class="id-notif-box">
+              <span id="id-notif-count">0</span>
+            </div>
+            <div id="id-notif-msg" class="id-notif-msg">No messages.</div>
+          </div>
+        </div>
+
+        <div class="id-chevron">&#8250;</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="bmwi3_screens.js"></script>
+</body>
+</html>

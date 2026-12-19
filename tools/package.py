@@ -6,6 +6,7 @@ SRC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'build', 'generat
 ZIP = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, 'build', 'bmwi3_test.zip')
 ART = os.path.join(ROOT, 'build', 'art')
 LUA = os.path.join(ROOT, 'tools', 'lua')
+GAUGES = os.path.join(ROOT, 'tools', 'gauges_screen')
 files = sorted(glob.glob(os.path.join(SRC, '*.jbeam')) + glob.glob(os.path.join(SRC, '*.pc')) + glob.glob(os.path.join(SRC, 'info*.json')) + glob.glob(os.path.join(SRC, 'main.materials.json')))
 if os.path.join(SRC, 'info.json') not in files: sys.exit('no info.json in build dir')
 art_files = []
@@ -21,6 +22,12 @@ if os.path.isdir(LUA):
         for fn in fnames:
             if fn.endswith('.lua') and (include_debug or fn != 'bmwi3_debug.lua'):
                 lua_files.append(os.path.join(root_dir, fn))
+gauge_files = []
+if os.path.isdir(GAUGES):
+    for root_dir, dirs_, fnames in os.walk(GAUGES):
+        for fn in fnames:
+            if fn.endswith(('.html', '.css', '.js', '.svg', '.png')):
+                gauge_files.append(os.path.join(root_dir, fn))
 with zipfile.ZipFile(ZIP, 'w', zipfile.ZIP_DEFLATED) as z:
     for f in files: z.write(f, f'vehicles/bmwi3/{os.path.basename(f)}')
     for f in art_files:
@@ -29,6 +36,9 @@ with zipfile.ZipFile(ZIP, 'w', zipfile.ZIP_DEFLATED) as z:
     for f in lua_files:
         rel = os.path.relpath(f, LUA)
         z.write(f, f'vehicles/bmwi3/lua/{rel}')
+    for f in gauge_files:
+        rel = os.path.relpath(f, GAUGES)
+        z.write(f, f'vehicles/bmwi3/gauges_screen/{rel}')
 print(ZIP); [print('  vehicles/bmwi3/' + os.path.basename(f)) for f in files]
 for f in art_files:
     rel = os.path.relpath(f, ART)
@@ -36,3 +46,6 @@ for f in art_files:
 for f in lua_files:
     rel = os.path.relpath(f, LUA)
     print(f'  vehicles/bmwi3/lua/{rel}')
+for f in gauge_files:
+    rel = os.path.relpath(f, GAUGES)
+    print(f'  vehicles/bmwi3/gauges_screen/{rel}')

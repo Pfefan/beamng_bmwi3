@@ -5,7 +5,7 @@ import re, json
 def load(fn):
     """Parse a JBeam file: strip // comments and trailing commas, then strict JSON."""
     src = open(fn).read()
-    src = re.sub(r'//[^\n]*', '', src)
+    src = re.sub(r'"(?:\\.|[^"\\])*"|//[^\n]*', lambda m: m.group(0) if m.group(0).startswith('"') else '', src)
     src = re.sub(r',(\s*[\]\}])', r'\1', src)
     return json.loads(src)
 

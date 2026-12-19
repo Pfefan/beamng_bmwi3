@@ -280,6 +280,25 @@ def main():
         }, {}, {}, {}],
     }
 
+    # Live HTML cockpit screens (driver cluster 0..4/9 U, center iDrive 4/9..1 U)
+    for scr_mat in ('bmwi3_v8_cluster', 'bmwi3_cabin_screen'):
+        if scr_mat in out:
+            out[scr_mat] = {
+                'name': scr_mat, 'mapTo': scr_mat, 'class': 'Material', 'version': 1.5,
+                'doubleSided': True, 'castShadows': False, 'dynamicCubemap': True,
+                'materialTag0': 'beamng', 'materialTag1': 'vehicle',
+                'Stages': [{
+                    'baseColorFactor': [0.02, 0.02, 0.02, 1],
+                    'metallicFactor': 0.10,
+                    'roughnessFactor': 0.14,
+                    'emissive': True,
+                    'emissiveFactor': [1, 1, 1],
+                    'emissiveMap': '@bmwi3_screens',
+                    'emissiveIntensityNits': 0.9,
+                    'emissiveIgnoreExposure': True,
+                }, {}, {}, {}],
+            }
+
     out['defaultmaterial'] = {
         'name': 'defaultmaterial', 'mapTo': 'defaultmaterial', 'class': 'Material', 'version': 1.5,
         'Stages': [{'baseColorFactor': [0.2, 0.2, 0.2, 1], 'roughnessFactor': 0.5}, {}, {}, {}],
