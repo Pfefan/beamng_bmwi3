@@ -19,15 +19,20 @@ NW = dict(ax=4.0, kb=5.0, ku=4.0, ks=3.0, kc=4.0, mount=3.0, tower=8.0, sb=5.0)
 KS_KN, KS_ARM, KS_ANCH = 5.0e6, 5.0e6, 3.5e6
 ANCHOR_DEFORM = 45000
 DAMP_FAST, DAMP_REBOUND, DAMP_REBOUND_FAST, DAMP_VSPLIT, DAMP_CUTOFF_HZ = 0.54, 2.00, 0.95, 0.09, 500
-SWAYBAR_SPRING_F, SWAYBAR_SPRING_R, SWAYBAR_LEVER, SWAYBAR_NODE_KG = 4000, 1200, 0.185, 2.5
+SWAYBAR_SPRING_F, SWAYBAR_SPRING_F_SPORT, SWAYBAR_SPRING_R, SWAYBAR_LEVER, SWAYBAR_NODE_KG = 4000, 5200, 1200, 0.185, 2.5
 STATIC_CAMBER_F, STATIC_CAMBER_R = -0.5, -1.6
 STATIC_TOE_IN_F, STATIC_TOE_IN_R = 0.08, 0.13  # deg per wheel (+0.16 F / +0.26 R total toe-in)
 
 KN = ['ax_in', 'ax_out', 'kb', 'ku', 'ks', 'kc']
 WHEELDATA_VARIANTS = [
-    ('',        dict(front=True,  tire='ep500',  width=0.155, hub_w=0.127, r_width=0.175, r_hub_w=0.140, label='Ecopia EP500 Staggered')),
-    ('_155',    dict(front=False, tire='ep500',  width=0.155, hub_w=0.127, r_width=0.155, r_hub_w=0.127, label='155/70R19 Square Ecopia EP500')),
-    ('_winter', dict(front=True,  tire='winter', width=0.155, hub_w=0.127, r_width=0.155, r_hub_w=0.127, label='155/70R19 Blizzak LM-500 Winter')),
+    ('',             dict(front=True,  tire='ep500',    vis='431', width=0.155, hub_w=0.127, r_width=0.175, r_hub_w=0.140, label='19-inch Ecopia EP500 Staggered (155/175)')),
+    ('_155',         dict(front=False, tire='ep500',    vis='427', width=0.155, hub_w=0.127, r_width=0.155, r_hub_w=0.127, label='19-inch Ecopia EP500 Square (155/70R19)')),
+    ('_winter',      dict(front=True,  tire='winter',   vis='427', width=0.155, hub_w=0.127, r_width=0.155, r_hub_w=0.127, label='19-inch M+S Blizzak LM-500 Winter (ET43)')),
+    ('_winter_et28', dict(front=True,  tire='winter',   vis='427', width=0.155, hub_w=0.127, r_width=0.155, r_hub_w=0.127,
+                          offset_f=0.015, offset_r=0.015, label='19-inch M+S Blizzak LM-500 Winter (ET28 Wide-Arch)')),
+    ('_20_sport',    dict(front=True,  tire='sport_20', vis='431', width=0.175, hub_w=0.140, r_width=0.195, r_hub_w=0.152,
+                          radius_f=0.3503, radius_r=0.3515, rim_r=0.2540, tire_kg_f=7.7, tire_kg_r=9.5, hub_kg_f=10.0, hub_kg_r=10.4,
+                          offset_f=0.010, offset_r=0.004, label='20-inch Style 431 Staggered (175/195, ET33/39)')),
 ]
 
 def mirror(p): return V(-p[0], p[1], p[2])
@@ -283,24 +288,30 @@ def write_axle(d, axle):
 
     L = []; w = L.append
     w('{')
-    emit_suspension(w, d, axle, PN, WN, nodes, beams, names)
+    emit_suspension(w, d, axle, PN, WN, nodes, beams, names, sport=False)
+    emit_suspension(w, d, axle, PN + '_sport', WN, nodes, beams, names, sport=True)
     for suffix, v in WHEELDATA_VARIANTS:
         if F and not v['front']: continue
         emit_wheeldata(w, d, axle, WN + suffix, names, v)
-    emit_swaybar(w, d, axle, names)
+    emit_swaybar(w, d, axle, names, sport=False)
+    if F:
+        emit_swaybar(w, d, axle, names, sport=True)
     w('}')
     open(f"{OUT}/bmwi3_suspension_{axle}.jbeam", 'w').write("\n".join(L) + "\n")
     return dict(mass=mass, moment=moment, zmoment=zmoment, nodes=len(nodes), beams=len({tuple(sorted((a, b))) for a, b, _ in beams}))
 
-def emit_suspension(w, d, axle, PN, WN, nodes, beams, names):
+def emit_suspension(w, d, axle, PN, WN, nodes, beams, names, sport=False):
     F = d['F']; p = 'f' if F else 'r'
+    tag_name = ' Sport Suspension (0330, -10 mm)' if sport else ' Suspension'
+    def_wheel = WN + '_20_sport' if sport else WN
+    def_arb = f'bmwi3_swaybar_{axle}_sport' if (sport and F) else f'bmwi3_swaybar_{axle}'
     w(f'"{PN}": {{')
-    w(f'    "information":{{"authors":"bmwi3 project","name":"BMW i3 {"Front" if F else "Rear"} Suspension","value":1000}},')
+    w(f'    "information":{{"authors":"bmwi3 project","name":"BMW i3 {"Front" if F else "Rear"}{tag_name}","value":{1400 if sport else 1000}}},')
     w(f'    "slotType":"bmwi3_suspension_{axle}",')
     w('    "slots":[')
     w('        ["type","default","description"],')
-    w(f'        ["{WN}","{WN}","{"Front" if F else "Rear"} Wheels (hubs, tires, brakes)",{{"coreSlot":true}}],')
-    w(f'        ["bmwi3_swaybar_{axle}","bmwi3_swaybar_{axle}","{"Front" if F else "Rear"} Sway Bar"],')
+    w(f'        ["{WN}","{def_wheel}","{"Front" if F else "Rear"} Wheels (hubs, tires, brakes)",{{"coreSlot":true}}],')
+    w(f'        ["bmwi3_swaybar_{axle}","{def_arb}","{"Front" if F else "Rear"} Sway Bar"],')
     w('    ],')
     w('    "nodes":[')
     w('        ["id","posX","posY","posZ"],')
@@ -365,8 +376,11 @@ def emit_suspension(w, d, axle, PN, WN, nodes, beams, names):
             w(f'        ["{N["kc"]}","{N["mlr"]}",{{"beamShortBound":0.185,"beamDampVelocitySplit":0.05,"beamDampFast":500,"dampCutoffHz":500}}],')
         w('        {"boundZone":""},')
         w('        ' + base)
-    c = d['c_spring']
-    w(f'        {{"beamSpring":{int(round(d["k_spring"]))},"beamDamp":0,"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX","precompressionRange":{d["preload_range"]:.4f},"beamPrecompressionTime":0}},')
+    k_sp = d['k_spring'] * (1.12 if sport else 1.0)
+    c = d['c_spring'] * (1.15 if sport else 1.0)
+    # 0330 Sports Package lowers ride height by 10 mm at the wheel -> reduces static spring preload by 0.010 * MR
+    pre_sp = ((d['sprung'] * G / d['MR']) / k_sp - 0.010 * d['MR']) if sport else d['preload_range']
+    w(f'        {{"beamSpring":{int(round(k_sp))},"beamDamp":0,"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX","precompressionRange":{pre_sp:.4f},"beamPrecompressionTime":0}},')
     for s_ in ('l', 'r'):
         w(f'        ["{p}sb{s_}","{p}st{s_}"],')
     w('        {"precompressionRange":0,"beamPrecompressionTime":0},')
@@ -436,14 +450,26 @@ def emit_wheeldata(w, d, axle, WN, names, v):
     F = d['F']
     label = f" ({v['label']})" if v['label'] else ''
     winter = v['tire'] == 'winter'
+    sport_20 = v['tire'] == 'sport_20'
     psi_var = '$tirepressure_F' if F else '$tirepressure_R'
-    psi_default, psi_min, psi_max = (33, 26, 44) if F else (41, 30, 48)
+    # Cold baseline from BMW 6895913 (36 / 41 PSI = 2.5 / 2.8 bar); wide realistic 14–52 PSI (~1.0–3.6 bar) slider
+    psi_default, psi_min, psi_max = (36, 14, 52) if F else (41, 14, 52)
     tw = v['width'] if F else v['r_width']
     hw = v['hub_w'] if F else v['r_hub_w']
-    tire_kg = 7.3 if tw <= 0.16 else 7.7
+    rad = v.get('radius_f' if F else 'radius_r', TIRE_R)
+    rim_r = v.get('rim_r', RIM_R)
+    w_off = v.get('offset_f' if F else 'offset_r', 0.0)
+    tire_kg = v.get('tire_kg_f' if F else 'tire_kg_r', 7.3 if tw <= 0.16 else 7.7)
+    hub_kg = v.get('hub_kg_f' if F else 'hub_kg_r', WHEEL_HUB_KG)
+    part_title = f'BMW i3 {"Front" if F else "Rear"} Wheels & Brakes{label}'
+    vis_def = f"bmwi3_wheels_{v['vis']}_{axle}"
     w(f'"{WN}": {{')
-    w(f'    "information":{{"authors":"bmwi3 project","name":"BMW i3 {"Front" if F else "Rear"} Wheels & Brakes{label}","value":0}},')
+    w(f'    "information":{{"authors":"bmwi3 project","name":{json.dumps(part_title)},"value":{800 if sport_20 else 0}}},')
     w(f'    "slotType":"bmwi3_wheeldata_{axle}",')
+    w('    "slots":[')
+    w('        ["type","default","description"],')
+    w(f'        ["bmwi3_wheel_visual_{axle}","{vis_def}","{"Front" if F else "Rear"} Rim Visual Style"],')
+    w('    ],')
     w('    "variables":[')
     w('        ["name","type","unit","category","default","min","max","title","description"],')
     w(f'        ["{psi_var}","range","PSI","Tires",{psi_default},{psi_min},{psi_max},"{"Front" if F else "Rear"} Tire Pressure","Relative to atmospheric pressure",{"{"}"stepDis":0.5{"}"}],')
@@ -454,14 +480,15 @@ def emit_wheeldata(w, d, axle, WN, names, v):
     W('{"hasTire":true,"disableMeshBreaking":false,"disableHubMeshBreaking":false},')
     n_rays = 28 if F else 20
     ray_scale = 20.0 / n_rays
-    side_k_per_psi = round((390 if winter else 400) * ray_scale, 2)
+    base_side_k = 460 if sport_20 else (390 if winter else 400)
+    side_k_per_psi = round(base_side_k * ray_scale, 2)
     hub_tread_k = int(round(651000 * ray_scale))
     hub_side_k = int(round(701000 * ray_scale))
     hub_damp = round(12 * ray_scale)
-    W(f'{{"radius":{TIRE_R:.4f},"tireWidth":{tw:.3f},"hubRadius":{RIM_R:.4f},"hubWidth":{hw:.3f},"wheelOffset":0,"numRays":{n_rays}}},')
+    W(f'{{"radius":{rad:.4f},"tireWidth":{tw:.3f},"hubRadius":{rim_r:.4f},"hubWidth":{hw:.3f},"wheelOffset":{w_off:.4f},"numRays":{n_rays}}},')
     W(f'{{"hubTreadBeamSpring":{hub_tread_k},"hubTreadBeamDamp":{hub_damp},"hubPeripheryBeamSpring":{hub_tread_k},"hubPeripheryBeamDamp":{hub_damp}}},')
     W(f'{{"hubSideBeamSpring":{hub_side_k},"hubSideBeamDamp":{hub_damp},"hubBeamDeform":40000,"hubBeamStrength":78000}},')
-    W(f'{{"hubWeight":{WHEEL_HUB_KG},"tireWeight":{tire_kg},"hubNodeMaterial":"|NM_METAL","hubFrictionCoef":0.5}},')
+    W(f'{{"hubWeight":{hub_kg},"tireWeight":{tire_kg},"hubNodeMaterial":"|NM_METAL","hubFrictionCoef":0.5}},')
     W('{"enableTireReinfBeams":false,"enableTireLbeams":true,"enableTireSideReinfBeams":false,"enableTreadReinfBeams":true,"enableTirePeripheryReinfBeams":true},')
     W(f'{{"wheelSideBeamSpring":"$={psi_var}*{side_k_per_psi}","wheelSideBeamDamp":{round(45*ray_scale)},"wheelSideBeamSpringExpansion":{int(round(301000*ray_scale))},"wheelSideBeamDampExpansion":{round(40*ray_scale)}}},')
     W('{"wheelSideTransitionZone":0.12,"wheelSideBeamPrecompression":0.97},')
@@ -473,6 +500,8 @@ def emit_wheeldata(w, d, axle, WN, names, v):
     W(f'{{"nodeMaterial":"|NM_RUBBER","triangleCollision":false,"pressurePSI":"{psi_var}","dragCoef":3}},')
     if winter:
         W('{"frictionCoef":0.94,"slidingFrictionCoef":0.90,"stribeckVelMult":1.15,"treadCoef":0.92,"noLoadCoef":1.25,"loadSensitivitySlope":0.000170,"fullLoadCoef":0.46,"softnessCoef":0.78},')
+    elif sport_20:
+        W('{"frictionCoef":1.04,"slidingFrictionCoef":0.96,"stribeckVelMult":1.22,"treadCoef":0.68,"noLoadCoef":1.34,"loadSensitivitySlope":0.000155,"fullLoadCoef":0.50,"softnessCoef":0.62},')
     else:
         W('{"frictionCoef":1.00,"slidingFrictionCoef":0.95,"stribeckVelMult":1.2,"treadCoef":0.72,"noLoadCoef":1.31,"loadSensitivitySlope":0.000165,"fullLoadCoef":0.48,"softnessCoef":0.68},')
     W('{"wheelSideBeamDeform":22000,"wheelSideBeamStrength":28000,"wheelTreadBeamDeform":14000,"wheelTreadBeamStrength":18000,"wheelPeripheryBeamDeform":55000,"wheelPeripheryBeamStrength":55000},')
@@ -503,16 +532,19 @@ def emit_wheeldata(w, d, axle, WN, names, v):
         w('    ],')
     w('},')
 
-def emit_swaybar(w, d, axle, names):
+def emit_swaybar(w, d, axle, names, sport=False):
     F = d['F']; p = 'f' if F else 'r'
     y0 = d['y0']
     axis_l, axis_r = ('fx2l', 'fx2r') if F else ('rs1l', 'rs1r')
     bar_end_l, bar_end_r = (0.45, y0, 0.25), (-0.45, y0, 0.25)
     sb_l, sb_r = names['l']['sb'], names['r']['sb']
     lever = math.hypot(bar_end_l[1] - BODY_NODES[axis_l][1], bar_end_l[2] - BODY_NODES[axis_l][2])
-    spring = round((SWAYBAR_SPRING_F if F else SWAYBAR_SPRING_R) * (lever / SWAYBAR_LEVER) ** 2)
-    w(f'"bmwi3_swaybar_{axle}": {{')
-    w(f'    "information":{{"authors":"bmwi3 project","name":"BMW i3 {"Front" if F else "Rear"} Sway Bar","value":300}},')
+    base_k = (SWAYBAR_SPRING_F_SPORT if sport else SWAYBAR_SPRING_F) if F else SWAYBAR_SPRING_R
+    spring = round(base_k * (lever / SWAYBAR_LEVER) ** 2)
+    part_name = f"bmwi3_swaybar_{axle}_sport" if sport else f"bmwi3_swaybar_{axle}"
+    label_ext = " Sport (0330)" if sport else ""
+    w(f'"{part_name}": {{')
+    w(f'    "information":{{"authors":"bmwi3 project","name":"BMW i3 {"Front" if F else "Rear"} Sway Bar{label_ext}","value":{450 if sport else 300}}},')
     w(f'    "slotType":"bmwi3_swaybar_{axle}",')
     w('    "nodes":[')
     w('        ["id","posX","posY","posZ"],')

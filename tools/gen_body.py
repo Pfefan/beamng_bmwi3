@@ -48,8 +48,12 @@ INTERIOR_MESHES = [
 ]
 
 WHEEL_STYLES = [
-    ("430", "BMW i3 20-inch Style 430 Double-Spoke"),
-    ("428", "BMW i3 19-inch Style 428 Turbine"),
+    ("431",  "431", "BMW i3 20-inch Style 431 Double-Spoke Bi-Color (175/195 Wide)"),
+    ("431b", "431", "BMW i3 20-inch Style 431 Double-Spoke Jet Black (175/195 Wide)"),
+    ("428",  "428", "BMW i3 19-inch Style 428 Turbine Bi-Color (155/175)"),
+    ("427",  "427", "BMW i3 19-inch Style 427 Star-Spoke (155 Square / Winter)"),
+    ("429",  "429", "BMW i3 19-inch Style 429 Turbine (155/175)"),
+    ("430",  "430", "BMW i3 20-inch Style 430 Double-Spoke (155/175)"),
 ]
 
 INTERIOR_WORLDS = [
@@ -71,10 +75,6 @@ w('{')
 w('"bmwi3_body": {')
 w('    "information":{"authors":"bmwi3 project","name":"BMW i3 Body","value":2000},')
 w('    "slotType":"bmwi3_body",')
-w('    "slots":[')
-w('        ["type","default","description"],')
-w('        ["bmwi3_wheel_visual","bmwi3_wheels_430","Wheel Visual Style"],')
-w('    ],')
 w('    "glowMap":{')
 w('        "bmwi3_v8_drl_L":{"simpleFunction":{"ignitionLevel":0.5},"off":"bmwi3_v8_drl_L","on":"bmwi3_v8_drl_L_on","deformGroup":"headlight_L_break"},')
 w('        "bmwi3_v8_drl_R":{"simpleFunction":{"ignitionLevel":0.5},"off":"bmwi3_v8_drl_R","on":"bmwi3_v8_drl_R_on","deformGroup":"headlight_R_break"},')
@@ -117,18 +117,19 @@ for mesh, grps, opts in EXTERIOR_MESHES:
 w('    ],')
 w('},')
 
-for code, label in WHEEL_STYLES:
-    w(f'"bmwi3_wheels_{code}": {{')
-    w(f'    "information":{{"authors":"bmwi3 project","name":"{label}","value":1200}},')
-    w('    "slotType":"bmwi3_wheel_visual",')
-    w('    "flexbodies":[')
-    w('        ["mesh", "[group]:"],')
-    for pos in ('FL', 'FR', 'RL', 'RR'):
-        w(f'        ["bmwi3_rim{code}_{pos}", ["wheel_{pos}"]],')
-    for pos in ('FL', 'FR', 'RL', 'RR'):
-        w(f'        ["bmwi3_tire{code}_{pos}", ["wheel_{pos}","tire_{pos}"]],')
-    w('    ],')
-    w('},')
+for code, tire_code, label in WHEEL_STYLES:
+    for axle, pair in (('F', ('FL', 'FR')), ('R', ('RL', 'RR'))):
+        w(f'"bmwi3_wheels_{code}_{axle}": {{')
+        w(f'    "information":{{"authors":"bmwi3 project","name":"{label}","value":600}},')
+        w(f'    "slotType":"bmwi3_wheel_visual_{axle}",')
+        w('    "flexbodies":[')
+        w('        ["mesh", "[group]:"],')
+        for pos in pair:
+            w(f'        ["bmwi3_rim{code}_{pos}", ["wheel_{pos}"]],')
+        for pos in pair:
+            w(f'        ["bmwi3_tire{tire_code}_{pos}", ["wheel_{pos}","tire_{pos}"]],')
+        w('    ],')
+        w('},')
 
 w('"bmwi3_interior_mesh": {')
 w('    "information":{"authors":"bmwi3 project","name":"BMW i3 Interior","value":500},')

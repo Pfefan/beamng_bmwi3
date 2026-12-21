@@ -50,6 +50,31 @@ CONFIGS = [
             "Years": {"min": 2019, "max": 2022},
         },
     ),
+    (
+        "120ah_sport",
+        "i3 120Ah Sports Package (0330)",
+        "BMW i3 120Ah (8P21) with factory 0330 Sports Package: -10 mm sport suspension, stiffer front stabiliser bar, and 20-inch Style 431 staggered wheels (175/55R20 F, 195/50R20 R, ET33/ET39) on the 125 kW / 250 Nm drivetrain.",
+        {
+            "bmwi3_suspension_F": "bmwi3_suspension_F_sport",
+            "bmwi3_suspension_R": "bmwi3_suspension_R_sport",
+            "bmwi3_swaybar_F": "bmwi3_swaybar_F_sport",
+            "bmwi3_wheeldata_F": "bmwi3_wheeldata_F_20_sport",
+            "bmwi3_wheeldata_R": "bmwi3_wheeldata_R_20_sport",
+        },
+        {
+            "Config Type": "Factory",
+            "Power": 170,
+            "Torque": 250,
+            "Weight": 1278,
+            "Top Speed": 41.7,
+            "0-100 km/h": 7.3,
+            "Drivetrain": "RWD",
+            "Fuel Type": "Battery",
+            "Propulsion": "Electric",
+            "Transmission": "Single-Speed",
+            "Years": {"min": 2019, "max": 2022},
+        },
+    ),
 ]
 DEFAULT_CONFIG = "120ah"
 PAINT = "Solar Orange"

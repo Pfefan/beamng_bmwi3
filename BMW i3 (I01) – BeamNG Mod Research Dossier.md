@@ -1,6 +1,6 @@
-# BMW i3 (I01) – BeamNG Mod Research Dossier (Updated, Pass 5)
+# BMW i3 (I01) – BeamNG Mod Research Dossier (Updated, Pass 6)
 
-*Compiled 31 Oct 2026, updated 18 Dec 2026 · Default target: 2019 i3 120Ah and i3s 120Ah (REx noted) · Confidence: **High** = official BMW, **Medium** = reputable third party, **Low** = estimate, derived or single-source*
+*Compiled 31 Oct 2026, updated 20 Dec 2026 · Default target: 2019–2022 i3 120Ah and i3s 120Ah (REx & SA 330 Sports Package noted) · Confidence: **High** = official BMW / type-approval, **Medium** = reputable third party, **Low** = estimate, derived or single-source*
 
 **Coverage note (read first):** Sections 1–4, the AVAS part of 7, and 9 are backed by BMW press/tech documents and spec databases. Sections 5, 6 and 8 are lighter. Source keys \[S#\] are at the bottom.
 
@@ -14,6 +14,18 @@
 **What changed in Pass 4:** cluster size settled (5.7 in); max motor speed anchored (about 11,400 rpm i3, at least 11,670 rpm needed for i3s); 94Ah gross energy settled (33.2 kWh); wheel weights partly settled by wheel style; no creep in D; regen decel estimates added; brake-light rule clarified as regulatory; AVAS speed bands added; instrumented braking/skidpad targets added; motor codes reconciled; anti-roll bar diameters downgraded to **unverified** (earlier catalog values are suspect); spring geometry and derived rate windows added; alignment adjustability added.
 
 **Pass 5 (18 Dec 2026, later)** merges a fourth report (“Report D”, S51–S60) and the owner’s own notes. Report D opened ETK mirror pages, tire catalogs, BMW’s German 10/2018 and UK 05/2020 brochures, ORNL’s i3 motor benchmark and parts catalogs. RealOEM, BMW PressClub and the body pages of the BMW training PDFs stayed blocked or unreadable. By decision of the owner, values from non-BMW sources are accepted and labelled with their source tier instead of being re-verified. Where Pass 5 differs from an older cell, **Pass 5 wins**; the sections below were corrected where they conflicted.
+
+**Pass 6 (20 Dec 2026)** incorporates primary Tier A OEM documentation from a late-LCI (2021) EU-spec BMW i3 120Ah (`8P21`): an EU type-approval registration certificate (`S61`), a factory build specification (`S62`), and the OEM door-jamb tire-pressure placard `BMW 6895913` (`S63`). **What changed in Pass 6:** 120Ah LCI cold tire pressures updated to **`2.5 / 2.8 bar` (`36 / 41 psi`)** normal and **`2.7 / 3.0 bar` (`39 / 44 psi`)** full load; **19-inch `5Jx19 ET28` rehabilitated as an official BMW OEM M+S winter wheel offset** (alongside `ET43`, load index `88Q XL`); **12 V auxiliary battery confirmed as 20 Ah AGM (`A020`)**; `IB1P25B` motor code and `75 kW` continuous electric rating confirmed at Tier A; standard `8P21` i3 120Ah confirmed factory-configurable with `0330 Sports Package` + `026N` 20" Style 431 wheels (i3s chassis and wheel/tire fitment paired with the 125 kW / 150 km/h drivetrain).
+
+## Pass 6 additions (S61–S63, Primary EU Type-Approval & OEM Placard Data)
+
+| Item | Finding | Source / Confidence |
+| --- | --- | --- |
+| `0330 Sports Package` on standard `8P21` i3 120Ah | Confirms the standard 125 kW / 250 Nm / 150 km/h `8P21` i3 120Ah (`1270 kg` DIN, `1710 kg` GVW, `770 / 965 kg` max axle loads) was factory-available with `0330 Sports Package` (`-10 mm` sport suspension, stiffer front ARB, gloss-black wheel-arch flares) and `026N` 20" Style 431 staggered wheels (`175/55 R20 89T XL` `5.5Jx20 ET33` front / `195/50 R20 93T XL` `6.0Jx20 ET39` rear) | S61, S62 – Tier A, High |
+| Cold tire pressures (`BMW 6895913`, 120Ah LCI) | **2.5 bar front / 2.8 bar rear (36 / 41 psi)** normal load (2 persons); **2.7 bar front / 3.0 bar rear (39 / 44 psi)** full load (4 persons). Applies across all factory-listed 19" and 20" sizes (`155/60 R20 80Q`, `155/70 R19 84Q`, `155/70 R19 88Q M+S XL`, `175/55 R20 89Q/89T XL`, `175/60 R19 86Q`, `195/50 R20 93T XL`). Supersedes the earlier 2.3 / 2.8 bar (60Ah/94Ah) figure for 120Ah | S63 – Tier A, High |
+| Winter wheel fitment & `ET28` rehabilitation | EU type-approval wheel list explicitly approves `155/70 R19 88Q M+S XL` on **both** `5Jx19 ET28` (wide-arch i3s / `0330` winter rim) and `5Jx19 ET43` (standard i3 rim). **Rehabilitates `ET28`**, previously discarded as a Report B error. Geometry note: when `5Jx19 ET43` is fitted to a wide-arch `0330` / i3s body, the outer tire face sits `20 mm` front / `24 mm` rear further inward than `Style 431` 20" `ET33/ET39` | S61 – Tier A, High |
+| 12 V auxiliary battery & HVAC refrigerant | **12 V 20 Ah AGM** auxiliary battery (BMW option/spec code `A020`, closing the 12 V system gap); heat-pump / A/C refrigerant **R1234yf** (`08R9`) | S62 – Tier A, High |
+| EU type-approval powertrain & mass confirmations | `P5 = IB1P25B`, `P2/A26 = 75 kW` continuous electric rating, `T = 150 km/h`, `G = 1270 kg` DIN unladen, `F1/F2 = 1710 kg`, `N = 770 / 965 kg`, `V9 = Alternativ/2018/1832AX` (WLTP) | S61 – Tier A, High |
 
 ## Readiness for a realistic BeamNG model
 
@@ -111,7 +123,7 @@ The catalog diameters match the nominal diameters in section 4. Derived wheel pl
 | i3 60Ah (+REx) | 2013–2016 | \~22 / 18.8 kWh | 125 kW / 250 Nm | DIN 1195 kg (BEV); original small cell | Optional, earlier-year config |
 | i3 94Ah (+REx) | 2016–2018 | **33.2 / 27.2 kWh** (33.77 is not supported; BMW 11/2017 sheet and 94 Ah × 353 V agree on 33.2) | 125 kW / 250 Nm | DIN \~1245 kg BEV; 1365 kg REx | Optional |
 | i3s 94Ah (+REx) | late 2017–2018 | 33.2 kWh | 135 kW / 270 Nm | Wider track/fenders, sport suspension | Optional |
-| **i3 120Ah** | 2019–2022 | **42.2 / 37.9 kWh** | **125 kW / 250 Nm** | Final BEV generation | **Yes – base** |
+| **i3 120Ah** | 2019–2022 | **42.2 / 37.9 kWh** | **125 kW / 250 Nm** | Final BEV generation (`8P21`); also factory-available with `0330 Sports Package` (i3s suspension, flares & 20" Style 431 wheels on the 125 kW / 150 km/h drivetrain, S61/S62) | **Yes – base (+ Sport Package config)** |
 | **i3s 120Ah** | 2019–2022 | **42.2 / 37.9 kWh** | **135 kW / 270 Nm** | Wider body, sport suspension, 20-inch staggered wheels | **Yes – sport config** |
 | i3 / i3s 120Ah REx | 2019–2022 | same | same + 28 kW generator | Heavier (+\~140 kg US); Cd \~0.30. REx was discontinued in the EU for 120Ah but continued in the US (8P43/8P83) through 2021 (R-C) | **Yes – as a config** |
 | Regional versions | – | – | – | Not catalogued (Japan, China, UK). Only a Japan facelift sheet was found \[S7\] | Decide after base car is done |
@@ -152,12 +164,12 @@ Production ended July 2022 (ArenaEV, Medium). **Recommendation:** build one 2019
 | Parameter | Value (i3 / i3s) | Unit | Source/Confidence |
 | --- | --- | --- | --- |
 | Motor type | Hybrid synchronous (permanent-magnet), 6 pole pairs (R-C), integrated power electronics, charger and generator (regen) function; rear-mounted | – | S26 – High; pole pairs Medium |
-| Motor code | **IB1P25B and IB1P23M0 appear to be the same unit.** ADAC/KBA list IB1P25B; Auto Motor und Sport and a VIN-checked 2019 i3s dismantler listing use IB1P23M0. Report C maps both to BMW OE 12358629034 (also 12377626081 / 12377626083); Report A listed 12 35 5 A07 A83. Part-number difference is a small unresolved loose end | – | R-C – Medium |
+| Motor code | **IB1P25B** confirmed on EU type-approval documentation (`P5`, S61). **IB1P25B and IB1P23M0 appear to be the same unit.** ADAC/KBA list IB1P25B; Auto Motor und Sport and a VIN-checked 2019 i3s dismantler listing use IB1P23M0. Report C maps both to BMW OE 12358629034 (also 12377626081 / 12377626083); Report A listed 12 35 5 A07 A83. Part-number difference is a small unresolved loose end | – | S61 – High (`IB1P25B`); R-C – Medium |
 | Peak power | 125 / 135 | kW | S26 – High |
 | Peak torque (from 0 rpm) | 250 / 270 | Nm | S26 – High |
 | Speed of peak power | 4775 (diagram) or 4800 (table) / 7000 | rpm | S26, S27 – High |
 | Torque plateau | 250 Nm to 4775 rpm / 270 Nm to 4500 rpm | rpm | S26 diagram – High |
-| Rated output | 75 (102 hp) at 4800, both cars. Report C calls it a 30-minute rating; BMW does not define it in the sheets I saw | kW | S26 – High; definition Low |
+| Rated output | 75 (102 hp) at 4800, both cars. Confirmed as EU ECE R85 30-minute continuous electric rating on EU type-approval paperwork (`P2` / `A26 = 75 kW`, S61) | kW | S26, S61 – High |
 | Max motor rpm, i3 | **\~11,400.** Report C says it appears in ten academic papers/theses (e.g. MDPI 1996-1073/16/4/1657); no BMW source. My own check: 150 km/h on 155/70R19 gives \~11,000 rpm at the limiter | rpm | S39 (R-C) – Medium |
 | Max motor rpm, i3s | **Not published.** Geometry: 160 km/h on 195/50R20 (703 mm) needs about 11,670 rpm (about 11,900–12,000 under loaded rolling radius). A hard 11,400 rpm limiter would cap the i3s near 156 km/h | rpm | Derived – Medium |
 | Electrical frequency | f = 0.1 × rpm Hz (6 pole pairs). Useful for motor-whine pitch | Hz | Derived from pole count – Medium |
@@ -234,8 +246,8 @@ Production ended July 2022 (ArenaEV, Medium). **Recommendation:** build one 2019
 | BMW practical range (20 °C, Comfort) | up to 260 | km | S26 – High |
 | EU consumption (NEDC-equiv.) | 13.1 (i3) / 14.0–14.6 (i3s) | kWh/100 km | S26 – High |
 | Derived consumption | 37.9 kWh over 260 km ≈ 146 Wh/km; over a realistic \~225 km ≈ 168 Wh/km (≈270 Wh/mi) | Wh/km | Low (derived) |
-| Thermal management | Active battery cooling standard; battery heating only with seat-heating option; best near \~20 °C; heat pump optional | – | S27 – High |
-| 12 V system | Not found (both passes) | – | Gap |
+| Thermal management | Active battery cooling standard; battery heating only with seat-heating option (`0494`); best near \~20 °C; heat pump optional (`04T9`, uses R1234yf `08R9`) | – | S27, S62 – High |
+| 12 V system | **12 V 20 Ah AGM auxiliary battery** (BMW VIN option code `A020`) | Ah | S62 – High |
 
 ## 4. Chassis, suspension, steering, brakes
 
@@ -267,11 +279,11 @@ Production ended July 2022 (ArenaEV, Medium). **Recommendation:** build one 2019
 | Caliper piston diameter | Single-piston floating calipers: **54.0 mm front** (BMW #34116860269) / **34.0 mm rear EPB** (BMW #34216860005) | mm | S29, S30 – Medium |
 | Instrumented braking | **100–0 km/h: 35.5 m** (ADAC 2019 i3 120Ah on 155/70R19; about 1.11 g average). Car and Driver 70–0 mph: 160 ft (2014 i3 REx), 163 ft (2014 i3 BEV), 177 ft (2017 i3 BEV on all-season EP600). i3s: not found. Cold vs hot split: not found | m / ft | S37, S41 (R-C) – Medium; older cars |
 | Instrumented skidpad | 0.80 g (2014 i3 REx), 0.77 g (2017 i3 BEV on EP600), DSC off, 300 ft pad. i3s: not found | g | S41 (R-C) – Medium; older cars |
-| Standard wheels / tires, i3 | 5J×19 ET43 with 155/70R19 84Q on both axles (BMW 11/2018). Optional mixed 19-inch: 5J ET43 front, 5.5J×19 ET53 rear with 175/60R19 86Q | in / mm | S26, S22, S23 – High |
-| 20-inch, i3 (option) | Front 5J×20 ET43 with 155/60R20 80Q; rear 5.5J×20 ET53 with 175/55R20 | in / mm | S22 – High/Medium |
-| 20-inch, i3s (Style 431) | Front 5.5J×20 ET33 with 175/55R20 89T; rear 6J×20 ET39 with 195/50R20 93T | in / mm | S26, S22 – High |
+| Standard wheels / tires, i3 | 5J×19 ET43 with 155/70R19 84Q on both axles (BMW 11/2018). Optional mixed 19-inch: 5J ET43 front, 5.5J×19 ET53 rear with 175/60R19 86Q. Approved winter M+S (EU type approval, S61): **155/70R19 88Q M+S XL** on **5J×19 ET28** (wide-arch i3s / `0330` winter rim) or **5J×19 ET43** (standard i3 rim; sits ~20 mm F / ~24 mm R further inward under wide `0330`/i3s arches) | in / mm | S26, S61, S22, S23 – High |
+| 20-inch, i3 (option) | Front 5J×20 ET43 with 155/60R20 80Q; rear 5.5J×20 ET53 with 175/55R20 89Q XL | in / mm | S61, S22 – High |
+| 20-inch, i3s & `0330 Sports Package` (Style 431) | Front 5.5J×20 ET33 with 175/55R20 89T XL; rear 6J×20 ET39 with 195/50R20 93T XL (standard on i3s and factory option `026N` + `0330` on standard `8P21` i3 120Ah) | in / mm | S26, S61, S62 – High |
 | Bolt pattern / centre bore / fasteners | 5×112 mm / 66.6 mm / M14×1.25 conical-seat lug bolts, 140 Nm | – | S22, S23 – High |
-| Cold pressures (normal load) | 2.3 front / 2.8 rear (33 / 41 psi). Fully laden 2.8 / 3.2 bar (Report A only) | bar | S22 – High / Low |
+| Cold pressures (120Ah placard `BMW 6895913`) | **2.5 front / 2.8 rear (36 / 41 psi)** normal load (2 persons); **2.7 front / 3.0 rear (39 / 44 psi)** full load (4 persons), across all approved 19" and 20" sizes. *(Earlier 60Ah/94Ah / S22 listed 2.3 / 2.8 normal and 2.8 / 3.2 laden)* | bar | S63 – High |
 | Factory tire model | Bridgestone Ecopia EP500 (ologic). The 2017 Car and Driver BEV test car wore EP600 all-season tires | – | Medium |
 | Tire EU label (R-C) | Rolling resistance B and noise 69 dB on 155/70R19, 175/60R19, 175/55R20, 195/50R20; C on 155/60R20. Wet grip B on 155/70R19, 175/55R20, 195/50R20; C on 175/60R19 and 155/60R20. UTQG 440 A A on 155/60R20 | – | S45 (R-C, label database) – Medium |
 | Nominal tire diameter | 699.6 (155/70R19), 692.6 (175/60R19), 694.0 (155/60R20), 700.5 (175/55R20), 703.0 (195/50R20); unloaded | mm | Derived – High |
@@ -284,7 +296,7 @@ Production ended July 2022 (ArenaEV, Medium). **Recommendation:** build one 2019
 ### How the two extra reports (A, B) and Report C were treated
 
 - **Adopted from earlier checks:** wheel widths and offsets, bolt pattern, 66.6 mm bore, M14×1.25 bolts, tire pressures, brake disc sizes/thickness, pad sizes.
-- **Report B errors (BMW disagrees):** 19-inch offset +28 mm (real ET43/ET53), centre bore 72.6 mm (real 66.6), i3s power 137 kW (BMW 135), weight distribution 50/50 (BMW 48/52).
+- **Report B errors (BMW disagrees):** centre bore 72.6 mm (real 66.6), i3s power 137 kW (BMW 135), weight distribution 50/50 (BMW 48/52). *(Correction in Pass 6: Report B’s 19-inch offset `+28 mm` was **not** an error — `S61` confirms `5Jx19 ET28` is BMW’s official OEM M+S winter wheel offset for wide-arch i3s / `0330 Sports Package` cars, alongside standard `5Jx19 ET43`.)*
 - **Report A errors (BMW disagrees):** steering ratio 15.0:1 / 14.2:1 (BMW 14:1), 0–60 mph 6.8 / 6.3 s (BMW 7.2 / 6.8), weight distribution 45/55 (BMW 48/52), i3s track widening, ground clearance. Its spring rates and motion ratios therefore rest on shaky inputs.
 - **Report C errors or weak spots:** i3s corner speed at 4775 rpm (BMW chart says 7000), ‘all four discs vented’ (rear is solid), i3s rear track left unresolved even though BMW’s sheet lists it, regulatory brake-light band presented as an i3 value, and several figures taken from 2014–2017 cars. Its spring windows are calculated from aftermarket dimensions, not published rates.
 
@@ -373,14 +385,14 @@ For the **i3s** use the i3s column of the torque table above (270 Nm to 4500 rpm
 
 ## 10. Gaps and uncertainties
 
-- **Resolved in Pass 4 and 5:** cluster size (5.7 in); 94Ah gross energy (33.2 kWh); pack mass (274 kg); i3 max rpm (about 11,400, peer-reviewed papers); i3s peak power at 7,000 rpm and 75 kW nominal at 4,800 rpm (BMW German catalog); brake master cylinder (BMW 34336858912, 23.8 mm bore); unmounted EP500 tire weights; wheel and tire pairing by style; no creep in D; the accelerator pedal has deceleration, coasting and acceleration zones; ADAC braking and roll-on figures; AVAS bands; motor-code equivalence; 20-inch Style 430 wheel weights; the 22 mm ARB lead was a Kia/Hyundai bushing; DSC is not fully switchable in normal driving.
-- **Still not verified (not on the open web; RealOEM, ISTA and the BMW training PDF bodies stayed blocked):** spring rates and geometry, damper data, bump-stop rates, motion ratios, ARB diameters (front and rear) and whether a rear bar exists, caster and toe, front camber spec, ABS/DSC thresholds, brake bias, booster part number, per-corner weights, CG height, roll centres, torsional stiffness, tire grip and rolling resistance, weights of wheel Styles 427–429 (single source) and 431, brake-blend and brake-light calibration, battery power limits, 12 V system, REx auto-start SOC, torque curve above the peak and the i3s rpm limit, i3s instrumented test data, cluster resolution and fonts, measured sound data.
+- **Resolved in Pass 4, 5 and 6:** cluster size (5.7 in); 94Ah gross energy (33.2 kWh); pack mass (274 kg); i3 max rpm (about 11,400, peer-reviewed papers); i3s peak power at 7,000 rpm and 75 kW nominal at 4,800 rpm (BMW German catalog & S61 type-approval); brake master cylinder (BMW 34336858912, 23.8 mm bore); unmounted EP500 tire weights; wheel and tire pairing by style; no creep in D; the accelerator pedal has deceleration, coasting and acceleration zones; ADAC braking and roll-on figures; AVAS bands; motor-code `IB1P25B` (S61); 20-inch Style 430 wheel weights; the 22 mm ARB lead was a Kia/Hyundai bushing; DSC is not fully switchable in normal driving; **120Ah cold tire pressures `2.5/2.8` normal and `2.7/3.0 bar` full load (S63 `BMW 6895913`)**; **19-inch `5Jx19 ET28` OEM M+S winter offset & `88Q XL` rating (S61)**; **12 V 20 Ah AGM auxiliary battery (`A020`, S62)**; **`0330 Sports Package` + `026N` 20" Style 431 on standard `8P21` i3 120Ah (S61, S62)**.
+- **Still not verified (not on the open web; RealOEM, ISTA and the BMW training PDF bodies stayed blocked):** spring rates and geometry, damper data, bump-stop rates, motion ratios, ARB diameters (front and rear) and whether a rear bar exists, caster and toe, front camber spec, ABS/DSC thresholds, brake bias, booster part number, per-corner weights, CG height, roll centres, torsional stiffness, tire grip and rolling resistance, weights of wheel Styles 427–429 (single source) and 431, brake-blend and brake-light calibration, battery power limits, REx auto-start SOC, torque curve above the peak and the i3s rpm limit, i3s instrumented test data, cluster resolution and fonts, measured sound data.
 - **Conflicts that remain:** i3s rear track (1578 vs 1570 mm); i3 peak-power speed 4775 vs 4800 rpm; i3s corner speed (BMW chart 4500 / 7000 vs the 4775 arithmetic); motor OE part number 12358629034 vs 12 35 5 A07 A83; ARB diameters; alignment values (Report A vs B); 19-inch wheel weights (single source); roller-mode behaviour (owner report only).
 - **How to close the rest:** (1) collect part numbers by hand from RealOEM for springs, ARBs, dampers, wheels and booster, then one lookup pass on LLLParts and Leebmann24; (2) measure spring wire, outer diameter, free length and coil count and the front ARB diameter on the real car; (3) OCR the BMW training PDF 04\_I01 pp. 6–59 and the owner’s manual body locally; (4) log OBD data for the torque curve, rpm limit and lift-off deceleration; (5) calibrate against 0–100 km/h 7.3 / 6.9 s, 100–0 km/h 35.5 m and skidpad about 0.78 g.
 
 ## 11. Values to use (merged, tagged by quality)
 
-**Official (BMW):** all dimensions, masses and 48/52 and 47/53 axle splits (S26); i3 rear track 1576 mm; i3s 10 mm lowering; power and torque anchors; i3s peak at 7000 rpm and 75 kW nominal at 4800 rpm; 9.665:1 ratio; 14:1 steering; tires and wheel sizes with their pairing by style; rear disc 280 × 10 mm solid; front and rear caliper pistons; 50 kW regen; 5.7 in cluster; EU AVAS 0–20 km/h; BMW part numbers for the master cylinder (34336858912) and front stabiliser (31 35 6 799 091).
+**Official (BMW / Type-Approval):** all dimensions, masses and 48/52 and 47/53 axle splits (S26, S61); i3 rear track 1576 mm; i3s / `0330 Sports Package` 10 mm lowering; power and torque anchors; i3s peak at 7000 rpm and 75 kW continuous at 4800 rpm (`P2/A26`, S61); `IB1P25B` motor code (S61); 9.665:1 ratio; 14:1 steering; tires, wheel sizes and offsets including `5Jx19 ET28` & `ET43` (`155/70R19 88Q M+S XL`) and `Style 431` `ET33/ET39` on `8P21` `0330` (S61, S62); 120Ah cold pressures `2.5/2.8 bar` normal and `2.7/3.0 bar` full load (`BMW 6895913`, S63); 12 V 20 Ah AGM battery (`A020`, S62); rear disc 280 × 10 mm solid; front and rear caliper pistons; 50 kW regen; 5.7 in cluster; EU AVAS 0–20 km/h; BMW part numbers for the master cylinder (34336858912) and front stabiliser (31 35 6 799 091).
 
 **Derived or measured by third parties (use, but note the source):** max rpm about 11,400 (i3) and at least 11,670 (i3s); 20-inch wheel mass 9.15 / 9.25 kg (Style 430); EP500 unmounted tire weights 7.3–9.5 kg; master cylinder bore 23.8 mm; pack mass 274 kg; motor efficiency above 94 % from 2,500 to 9,000 rpm; no creep in D; coasting zone on the pedal; ADAC 100–0 35.5 m; skidpad targets 0.77–0.80 g; loaded axle weights about 680 / 740 kg (i3s, aggregator); motor electrical frequency 0.1 × rpm Hz.
 
@@ -464,3 +476,9 @@ Added 18 Dec 2026 (Pass 5, via Report D; **not opened by me**, quoted at the rep
 - S58: LLLParts 34336858912; Leebmann24 pages 10140597 and 10164646; K Motorshop Bosch 0204800000 (kmotorshop.com/en/article-detail/view/262834); Mister-Auto and Summit Racing Delphi TD994W pages
 - S59: TireSize.com Ecopia EP500 table; CARiD; Megahjul; Tires-Easy
 - S60: BMW 2021 German owner’s manual quick guide (firstev.de); EV-Database 120Ah and Elbilradar; BMW i3 Quick Start Guide 2016 (Scribd)
+
+Added 20 Dec 2026 (Pass 6, primary EU OEM / type-approval documentation, Tier A – High):
+
+- S61: EU type-approval registration document for 2021 BMW i3 120Ah (`BMWi-1/8P21/0AW4000S`: `P5 = IB1P25B`, `P2/A26 = 75 kW`, `G = 1270 kg`, `F1 = 1710 kg`, `N = 770 / 965 kg`, `T = 150 km/h`, approved wheel/tire combinations including `5Jx19 ET28` / `ET43` M+S and `Style 431` `ET33/ET39`)
+- S62: BMW factory build-option specification for 2021 I01 `8P21` (`0330 Sports Package`, `026N` 20" Style 431, `04T9` heat pump, `0494` seat heating, `04U9` AVAS, `02VB` TPMS, `A020` 20 Ah AGM 12 V battery, `08R9` R1234yf)
+- S63: BMW OEM door-jamb tire-pressure placard (`BMW 6895913`, 120Ah LCI: `2.5 / 2.8 bar` normal, `2.7 / 3.0 bar` full load across all approved 19" and 20" sizes)

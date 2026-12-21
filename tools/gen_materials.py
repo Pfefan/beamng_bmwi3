@@ -59,6 +59,17 @@ SW_STAGE0 = {
     'bmwi3_sw_intTexButtons':       {'baseColorMap': '/vehicles/bmwi3/art/textures/bmwi3_sw_interior.jpg', 'roughnessFactor': 0.45},
     'bmwi3_sw_intTexDevices':       {'baseColorMap': '/vehicles/bmwi3/art/textures/bmwi3_sw_interior.jpg', 'roughnessFactor': 0.40},
     'bmwi3_hood_liner':             {'baseColorFactor': [0.035, 0.038, 0.042, 1], 'roughnessFactor': 0.72},
+    # Authentic BMW Style 428 Bi-Color Y-Turbine rim materials (2014 FBX)
+    'bmwi3_w428_WheelAluminumRim':  {'baseColorFactor': [0.84, 0.86, 0.89, 1], 'metallicFactor': 0.88, 'roughnessFactor': 0.20, 'clearCoatFactor': 0.65, 'clearCoatRoughnessFactor': 0.08},
+    'bmwi3_w428_WheelPaintDk':      {'baseColorFactor': [0.025, 0.028, 0.033, 1], 'metallicFactor': 0.18, 'roughnessFactor': 0.14, 'clearCoatFactor': 1.0, 'clearCoatRoughnessFactor': 0.05},
+    'bmwi3_w428_WheelLogoBlue':     {'baseColorFactor': [0.04, 0.34, 0.78, 1], 'metallicFactor': 0.35, 'roughnessFactor': 0.20, 'clearCoatFactor': 0.9, 'clearCoatRoughnessFactor': 0.06},
+    'bmwi3_w428_WheelLogo':         {'baseColorMap': '/vehicles/bmwi3/art/textures/bmwi3_w428_logo.jpg', 'roughnessFactor': 0.22, 'clearCoatFactor': 0.85, 'clearCoatRoughnessFactor': 0.06},
+    # True 3D open-spoke BMW Style 431 Bi-Color (026N) & Jet Black (026K) rim materials
+    'bmwi3_w431_silver':            {'baseColorFactor': [0.85, 0.87, 0.90, 1], 'metallicFactor': 0.90, 'roughnessFactor': 0.17, 'clearCoatFactor': 0.75, 'clearCoatRoughnessFactor': 0.06},
+    'bmwi3_w431_black':             {'baseColorFactor': [0.020, 0.022, 0.026, 1], 'metallicFactor': 0.18, 'roughnessFactor': 0.12, 'clearCoatFactor': 1.0, 'clearCoatRoughnessFactor': 0.04},
+    'bmwi3_w431_jetblack':          {'baseColorFactor': [0.030, 0.033, 0.038, 1], 'metallicFactor': 0.32, 'roughnessFactor': 0.14, 'clearCoatFactor': 1.0, 'clearCoatRoughnessFactor': 0.04},
+    'bmwi3_w431_rotor':             {'baseColorFactor': [0.42, 0.44, 0.46, 1], 'metallicFactor': 0.85, 'roughnessFactor': 0.36},
+    'bmwi3_w431_lug':               {'baseColorFactor': [0.64, 0.66, 0.70, 1], 'metallicFactor': 0.88, 'roughnessFactor': 0.26},
 }
 
 DOUBLE_SIDED_MATS = {
@@ -205,6 +216,21 @@ def main():
             }
         if m in DOUBLE_SIDED_MATS:
             entry['doubleSided'] = True
+        # Polish OEM piano-black clearcoat & machined silver faces on Styles 429 & 430
+        if m.startswith(('bmwi3_wheel25_black_429_', 'bmwi3_wheel25_pocket_429_',
+                         'bmwi3_wheel25_black_430_', 'bmwi3_wheel25_pocket_430_')):
+            st0 = entry['Stages'][0]
+            st0['baseColorFactor'] = [0.016, 0.018, 0.022, 1]
+            st0['metallicFactor'] = 0.20
+            st0['roughnessFactor'] = 0.12
+            st0['clearCoatFactor'] = 1.0
+            st0['clearCoatRoughnessFactor'] = 0.04
+        elif m.startswith(('bmwi3_wheel25_silver_429_', 'bmwi3_wheel25_silver_430_')):
+            st0 = entry['Stages'][0]
+            st0['metallicFactor'] = 0.86
+            st0['roughnessFactor'] = 0.19
+            st0['clearCoatFactor'] = 0.65
+            st0['clearCoatRoughnessFactor'] = 0.07
         out[m] = entry
 
     used_set = set(used)
