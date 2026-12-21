@@ -112,7 +112,9 @@ def emit_door(w, is_front, side, mass_acc):
     w('    "flexbodies":[')
     w('        ["mesh","[group]:","nonFlexMaterials"],')
     w(f'        ["{mesh}",["{grp}"]],')
-    w(f'        ["bmwi3_doorglass_{tag}",["{grp}"],[],{{"deformGroup":"doorglass_{tag}_break","deformMaterialBase":"bmwi3_glass_{tag}","deformMaterialDamaged":"bmwi3_glass_dmg"}}],')
+    w(f'        {{"deformGroup":"doorglass_{tag}_break","deformMaterialBase":"bmwi3_glass_{tag}","deformMaterialDamaged":"bmwi3_glass_dmg"}},')
+    w(f'        ["bmwi3_doorglass_{tag}",["{grp}"],[]],')
+    w('        {"deformGroup":""},')
     w('    ],')
     w('    "controller":[')
     w('        ["fileName"],')
@@ -199,11 +201,11 @@ def emit_door(w, is_front, side, mass_acc):
     ]
     for a, b in grid:
         w(f'        ["{n(a)}","{n(b)}"],')
-    # Breakable tempered door window glass diagonals
+    # Breakable tempered door window glass diagonals (survive normal slamming ~0.04% strain, shatter on side impacts)
     w('        {"disableMeshBreaking":true,"disableTriangleBreaking":true},')
-    w('        {"beamSpring":300000,"beamDamp":25,"beamDeform":2400,"beamStrength":4200,"deformLimitExpansion":1.05},')
-    w(f'        {{"deformGroup":"doorglass_{tag}_break","deformationTriggerRatio":0.012,"deformSound":"event:>Destruction>Vehicle>Glass>glassbreaksound5","deformVolume":0.6}},')
-    for a, b in (('7', '11'), ('9', '10')):
+    w('        {"beamSpring":250000,"beamDamp":25,"beamDeform":1400,"beamStrength":2600,"deformLimitExpansion":1.05},')
+    w(f'        {{"deformGroup":"doorglass_{tag}_break","deformationTriggerRatio":0.004,"deformSound":"event:>Destruction>Vehicle>Glass>glassbreaksound5","deformVolume":0.6}},')
+    for a, b in (('7', '11'), ('9', '10'), ('4', '11'), ('6', '10')):
         w(f'        ["{n(a)}","{n(b)}"],')
     w('        {"disableMeshBreaking":false,"disableTriangleBreaking":false,"deformLimitExpansion":"","deformGroup":"","deformationTriggerRatio":"","deformSound":"","deformVolume":""},')
     w('        {"beamSpring":251000,"beamDamp":70,"beamDeform":18000,"beamStrength":"FLT_MAX"},')

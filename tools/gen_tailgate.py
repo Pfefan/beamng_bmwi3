@@ -66,9 +66,13 @@ def main():
     w('    "flexbodies":[')
     w('        ["mesh","[group]:","nonFlexMaterials"],')
     w('        ["bmwi3_hatch",["bmwi3_tailgate"]],')
-    w('        ["bmwi3_hatchglass",["bmwi3_tailgate"],[],{"deformGroup":"tailgateglass_break","deformMaterialBase":"bmwi3_glass_hatch","deformMaterialDamaged":"bmwi3_glass_dmg"}],')
-    w('        ["bmwi3_glass_TL_L",["bmwi3_tailgate"],[],{"deformGroup":"taillight_L_break","deformMaterialBase":"bmwi3_lamp_cover_RL","deformMaterialDamaged":"bmwi3_lamp_dmg"}],')
-    w('        ["bmwi3_glass_TL_R",["bmwi3_tailgate"],[],{"deformGroup":"taillight_R_break","deformMaterialBase":"bmwi3_lamp_cover_RR","deformMaterialDamaged":"bmwi3_lamp_dmg"}],')
+    w('        {"deformGroup":"tailgateglass_break","deformMaterialBase":"bmwi3_glass_hatch","deformMaterialDamaged":"bmwi3_glass_dmg"},')
+    w('        ["bmwi3_hatchglass",["bmwi3_tailgate"],[]],')
+    w('        {"deformGroup":"taillight_L_break","deformMaterialBase":"bmwi3_lamp_cover_RL","deformMaterialDamaged":"bmwi3_lamp_dmg"},')
+    w('        ["bmwi3_glass_TL_L",["bmwi3_tailgate"],[]],')
+    w('        {"deformGroup":"taillight_R_break","deformMaterialBase":"bmwi3_lamp_cover_RR","deformMaterialDamaged":"bmwi3_lamp_dmg"},')
+    w('        ["bmwi3_glass_TL_R",["bmwi3_tailgate"],[]],')
+    w('        {"deformGroup":""},')
     w('    ],')
     w('    "controller":[')
     w('        ["fileName"],')
@@ -145,9 +149,9 @@ def main():
 
     # Breakable tailgate rear window glass & left/right/CHMSL taillight deform triggers
     w('        {"disableMeshBreaking":true,"disableTriangleBreaking":true},')
-    w('        {"beamSpring":280000,"beamDamp":25,"beamDeform":2600,"beamStrength":4500,"deformLimitExpansion":1.05},')
-    w('        {"deformGroup":"tailgateglass_break","deformationTriggerRatio":0.012,"deformSound":"event:>Destruction>Vehicle>Glass>glassbreaksound10","deformVolume":0.7},')
-    for a, b in (('tg1l', 'tg3r'), ('tg1r', 'tg3l')):
+    w('        {"beamSpring":240000,"beamDamp":25,"beamDeform":1400,"beamStrength":2800,"deformLimitExpansion":1.05},')
+    w('        {"deformGroup":"tailgateglass_break","deformationTriggerRatio":0.005,"deformSound":"event:>Destruction>Vehicle>Glass>glassbreaksound10","deformVolume":0.7},')
+    for a, b in (('tg1l', 'tg3r'), ('tg1r', 'tg3l'), ('tg1', 'tg3l'), ('tg1', 'tg3r')):
         w(f'        ["{a}","{b}"],')
     w('        {"beamSpring":140000,"beamDamp":20,"beamDeform":2000,"beamStrength":4200,"deformLimitExpansion":1.08},')
     w('        {"deformGroup":"taillight_L_break","deformationTriggerRatio":0.015,"deformSound":"event:>Destruction>Vehicle>Glass>glassbreaksound1","deformVolume":0.5},')

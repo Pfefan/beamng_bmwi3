@@ -510,7 +510,8 @@ def emit_wheeldata(w, d, axle, WN, names, v):
     bt_vent = 1.0 if F else 0.45
     bt_mass = 5.4 if F else 3.6
     abs_slip = 0.18 if F else 0.16
-    W(f'{{"brakeTorque":{bt},"brakeInputSplit":1,"brakeSplitCoef":1,"parkingTorque":{0 if F else 1200},"brakeSpring":125}},')
+    bspr = 75 if F else 65
+    W(f'{{"brakeTorque":{bt},"brakeInputSplit":1,"brakeSplitCoef":1,"parkingTorque":{0 if F else 1200},"brakeSpring":{bspr}}},')
     W(f'{{"enableBrakeThermals":true,"brakeDiameter":0.28,"brakeMass":{bt_mass},"brakeType":{bt_type},"rotorMaterial":"steel","brakeVentingCoef":{bt_vent},"squealCoefNatural":0,"squealCoefLowSpeed":0}},')
     W(f'{{"absSlipRatioTarget":{abs_slip}}},')
     W('{"selfCollision":false,"collision":true},')

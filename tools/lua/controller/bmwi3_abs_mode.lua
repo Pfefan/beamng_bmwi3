@@ -11,6 +11,7 @@ local ecoLevel = 0       -- 0 = Comfort, 1 = ECO PRO (130 km/h), 2 = ECO PRO+ (9
 local softCapKmh = 0     -- 0 = none, 130 = ECO PRO, 90 = ECO PRO+
 local kickdownLatched = false
 local quickAccessRegistered = false
+local smoothAutoBrk = 0.0
 
 local ECO_MODES = {
   [0] = { cap = 0,   label = "Comfort",              short = "COMFORT",  color = "238BE6", ring = 0.0 },
@@ -135,20 +136,42 @@ local function registerQuickAccess()
 end
 
 local function updateFixedStep(dt)
+  local ev = electrics and electrics.values
+  local spdKmh = math.abs((ev and ev.wheelspeed) or 0) * 3.6
+  local thrIn = (ev and ev.throttle_input) or 0
+  local brkIn = (ev and ev.brake_input) or 0
+
   if not regenEnabled then
-    if electrics and electrics.values then
-      electrics.values.regenThrottle = 0
-      electrics.values.regenStrength = 0
+    if ev then
+      ev.regenThrottle = 0
+      ev.regenStrength = 0
     end
     if rearMotor and rearMotor.instantMaxRegenTorque then
       rearMotor.instantMaxRegenTorque = 0
     end
+    smoothAutoBrk = 0.0
+  elseif ev and thrIn < 0.02 and brkIn < 0.02 then
+    -- Smooth BMW i3 low-speed one-pedal brake-blending + slew-rate limiter on BeamNG's 0.00->0.30 auto-hold step.
+    -- Eliminates the 5-second creep below 4 km/h and the -0.24g step jolt when auto-hold engages at 0.55 km/h.
+    local curBrk = ev.brake or 0
+    local blend = 0.0
+    if spdKmh > 0.05 and spdKmh < 4.0 then
+      blend = 0.08 * math.max(0.0, math.min(1.0, (4.0 - spdKmh) / 3.5))
+    end
+    local targetBrk = math.max(curBrk, blend)
+    local maxStep = 0.40 * dt
+    if targetBrk > smoothAutoBrk + maxStep then
+      smoothAutoBrk = smoothAutoBrk + maxStep
+    else
+      smoothAutoBrk = targetBrk
+    end
+    ev.brake = smoothAutoBrk
+  else
+    smoothAutoBrk = (ev and ev.brake) or 0.0
   end
 
   if rearMotor then
     if ecoLevel > 0 then
-      local thrIn = (electrics and electrics.values and electrics.values.throttle_input) or 0
-      local spdKmh = math.abs((electrics and electrics.values and electrics.values.wheelspeed) or 0) * 3.6
 
       -- Real BMW i3 kickdown detent: pushing past 96% overrides ECO pedal map & soft speed cap
       -- until driver lifts back below 85%.
@@ -200,6 +223,7 @@ local function init()
   ecoLevel = 0
   softCapKmh = 0
   kickdownLatched = false
+  smoothAutoBrk = 0.0
   if wheels and wheels.wheels then
     for _, w in pairs(wheels.wheels) do
       if w.name then

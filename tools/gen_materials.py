@@ -145,32 +145,43 @@ def generate_damage_textures():
     ws_rgb[..., 2] = np.clip((0.08 + 0.92 * ws_arr) * 255, 0, 255)
     Image.fromarray(ws_rgb, 'RGB').save(os.path.join(tex_dir, 'bmwi3_ws_dmg_b.color.png'))
     height_to_normal(ws_arr, 7.0).save(os.path.join(tex_dir, 'bmwi3_ws_dmg_nm.normal.png'))
+    ws_op = np.clip((0.36 + 0.62 * ws_arr) * 255, 0, 255).astype(np.uint8)
+    Image.fromarray(ws_op, 'L').save(os.path.join(tex_dir, 'bmwi3_ws_dmg_o.data.png'))
 
     sh_h = Image.new('L', (sz, sz), 0)
     dr2 = ImageDraw.Draw(sh_h)
-    for _ in range(520):
+    for _ in range(720):
         x0, y0 = rng.uniform(0, sz), rng.uniform(0, sz)
         a = rng.uniform(0, 2 * math.pi)
-        ln = rng.uniform(16, 68)
-        dr2.line([(x0, y0), (x0 + ln * math.cos(a), y0 + ln * math.sin(a))], fill=int(rng.integers(150, 250)), width=1)
+        ln = rng.uniform(18, 76)
+        dr2.line([(x0, y0), (x0 + ln * math.cos(a), y0 + ln * math.sin(a))], fill=int(rng.integers(170, 255)), width=2)
     sh_arr = np.asarray(sh_h.filter(ImageFilter.GaussianBlur(0.4)), dtype=np.float32) / 255.0
     yy, xx = np.mgrid[0:sz, 0:sz]
     ang = np.arctan2(yy - sz * 0.5, xx - sz * 0.5)
-    jag = 0.035 * np.sin(11 * ang) + 0.025 * np.cos(17 * ang + 1.1) + 0.02 * np.sin(29 * ang + 0.4)
+    jag = 0.055 * np.sin(11 * ang) + 0.040 * np.cos(17 * ang + 1.1) + 0.030 * np.sin(29 * ang + 0.4)
     edge = np.maximum(np.abs(xx / sz - 0.5), np.abs(yy / sz - 0.5)) * 2.0 + jag
-    fringe = np.clip((edge - 0.87) / 0.07, 0.0, 1.0)
+    fringe = np.clip((edge - 0.80) / 0.06, 0.0, 1.0)
     sh_rgb = np.zeros((sz, sz, 3), dtype=np.uint8)
-    sh_rgb[..., 0] = np.clip((0.04 + 0.92 * fringe * (0.45 + 0.55 * sh_arr)) * 255, 0, 255)
-    sh_rgb[..., 1] = np.clip((0.05 + 0.91 * fringe * (0.48 + 0.52 * sh_arr)) * 255, 0, 255)
-    sh_rgb[..., 2] = np.clip((0.06 + 0.90 * fringe * (0.50 + 0.50 * sh_arr)) * 255, 0, 255)
+    sh_rgb[..., 0] = np.clip((0.55 + 0.42 * sh_arr) * 255, 0, 255)
+    sh_rgb[..., 1] = np.clip((0.60 + 0.38 * sh_arr) * 255, 0, 255)
+    sh_rgb[..., 2] = np.clip((0.66 + 0.33 * sh_arr) * 255, 0, 255)
     Image.fromarray(sh_rgb, 'RGB').save(os.path.join(tex_dir, 'bmwi3_shatter_dmg_b.color.png'))
     height_to_normal(sh_arr * fringe, 6.0).save(os.path.join(tex_dir, 'bmwi3_shatter_dmg_nm.normal.png'))
+    # Blown-out center (0 opacity) with crisp frosted jagged shard fringe around the frame (like vanilla sbr_glass_dmg)
+    sh_op = np.clip(fringe * (0.72 + 0.28 * sh_arr) * 255, 0, 255).astype(np.uint8)
+    Image.fromarray(sh_op, 'L').save(os.path.join(tex_dir, 'bmwi3_shatter_dmg_o.data.png'))
 
     lp_rgb = np.zeros((sz, sz, 3), dtype=np.uint8)
     lp_rgb[..., 0] = np.clip((0.68 + 0.32 * ws_arr) * 255, 0, 255)
     lp_rgb[..., 1] = np.clip((0.72 + 0.28 * ws_arr) * 255, 0, 255)
     lp_rgb[..., 2] = np.clip((0.76 + 0.24 * ws_arr) * 255, 0, 255)
     Image.fromarray(lp_rgb, 'RGB').save(os.path.join(tex_dir, 'bmwi3_lamp_dmg_b.color.png'))
+
+    # Vanilla-style BeamNG PBR PreMulAlpha intact glass maps (matching sbr_glass_b + sbr_glass_o)
+    Image.new('RGB', (64, 64), (26, 36, 40)).save(os.path.join(tex_dir, 'bmwi3_glass_front_b.color.png'))
+    Image.new('L',   (64, 64), 90).save(os.path.join(tex_dir, 'bmwi3_glass_front_o.data.png'))
+    Image.new('RGB', (64, 64), (12, 16, 18)).save(os.path.join(tex_dir, 'bmwi3_glass_rear_b.color.png'))
+    Image.new('L',   (64, 64), 148).save(os.path.join(tex_dir, 'bmwi3_glass_rear_o.data.png'))
 
 
 def main():
@@ -231,6 +242,26 @@ def main():
             st0['roughnessFactor'] = 0.19
             st0['clearCoatFactor'] = 0.65
             st0['clearCoatRoughnessFactor'] = 0.07
+        # Intact automotive glass: exact vanilla BeamNG PreMulAlpha PBR format (baseColorMap + opacityMap,
+        # matching sbr_glass) with doubleSided + invertBackFaceNormals so panes render crisply inside & out.
+        if m in ('bmwi3_glass_ws', 'bmwi3_glass_FL', 'bmwi3_glass_FR',
+                 'bmwi3_glass_RL', 'bmwi3_glass_RR', 'bmwi3_glass_QL', 'bmwi3_glass_QR', 'bmwi3_glass_hatch'):
+            tier = 'front' if m in ('bmwi3_glass_ws', 'bmwi3_glass_FL', 'bmwi3_glass_FR') else 'rear'
+            entry['alphaRef'] = 0
+            entry['doubleSided'] = True
+            entry['invertBackFaceNormals'] = True
+            entry['translucent'] = True
+            entry['translucentBlendOp'] = 'PreMulAlpha'
+            entry['translucentRecvShadows'] = True
+            entry['castShadows'] = False
+            entry['dynamicCubemap'] = True
+            entry['Stages'][0] = {
+                'baseColorMap': f'/vehicles/bmwi3/art/textures/bmwi3_glass_{tier}_b.color.png',
+                'opacityMap': f'/vehicles/bmwi3/art/textures/bmwi3_glass_{tier}_o.data.png',
+                'metallicFactor': 0.72,
+                'roughnessFactor': 0.0,
+                'pixelSpecular': True,
+            }
         out[m] = entry
 
     used_set = set(used)
@@ -266,9 +297,7 @@ def main():
         st0['roughnessFactor'] = 0.12
         out[on_name] = on_entry
 
-    # Damaged glass & lamp lens swap materials:
-    # Explicitly set opacityMap:"" and alphaTest:False so BeamNG's live hot-reload merger clears any cached opacityMap!
-    # invertBackFaceNormals:True prevents NdotV=0 -> Fresnel=1.0 opaque mirror from inside the cabin.
+    # Damaged glass & lamp lens swap materials using vanilla BeamNG PreMulAlpha + opacityMap
     out['bmwi3_windscreen_dmg'] = {
         'name': 'bmwi3_windscreen_dmg', 'mapTo': 'bmwi3_windscreen_dmg', 'class': 'Material', 'version': 1.5,
         'translucent': True, 'translucentBlendOp': 'PreMulAlpha', 'translucentRecvShadows': True,
@@ -277,8 +306,8 @@ def main():
         'Stages': [{
             'baseColorMap': '/vehicles/bmwi3/art/textures/bmwi3_ws_dmg_b.color.png',
             'normalMap': '/vehicles/bmwi3/art/textures/bmwi3_ws_dmg_nm.normal.png',
-            'opacityMap': '',
-            'metallicFactor': 0.12, 'roughnessFactor': 0.06, 'opacityFactor': 0.22,
+            'opacityMap': '/vehicles/bmwi3/art/textures/bmwi3_ws_dmg_o.data.png',
+            'metallicFactor': 0.72, 'roughnessFactor': 0.04, 'pixelSpecular': True,
         }, {}, {}, {}],
     }
     out['bmwi3_glass_dmg'] = {
@@ -289,8 +318,8 @@ def main():
         'Stages': [{
             'baseColorMap': '/vehicles/bmwi3/art/textures/bmwi3_shatter_dmg_b.color.png',
             'normalMap': '/vehicles/bmwi3/art/textures/bmwi3_shatter_dmg_nm.normal.png',
-            'opacityMap': '',
-            'metallicFactor': 0.10, 'roughnessFactor': 0.06, 'opacityFactor': 0.09,
+            'opacityMap': '/vehicles/bmwi3/art/textures/bmwi3_shatter_dmg_o.data.png',
+            'metallicFactor': 0.72, 'roughnessFactor': 0.06, 'pixelSpecular': True,
         }, {}, {}, {}],
     }
     out['bmwi3_lamp_dmg'] = {

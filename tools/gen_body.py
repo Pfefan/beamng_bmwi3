@@ -111,7 +111,9 @@ for mesh, grps, opts in EXTERIOR_MESHES:
     gstr = ",".join(f'"{g}"' for g in grps)
     if opts:
         ostr = ",".join(f'"{k}":"{v}"' for k, v in opts.items())
-        w(f'        ["{mesh}", [{gstr}], [], {{{ostr}}}],')
+        w(f'        {{{ostr}}},')
+        w(f'        ["{mesh}", [{gstr}], []],')
+        w('        {"deformGroup":""},')
     else:
         w(f'        ["{mesh}", [{gstr}]],')
 w('    ],')

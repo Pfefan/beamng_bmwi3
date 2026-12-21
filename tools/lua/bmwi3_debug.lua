@@ -16,6 +16,10 @@ local beamEventCount = 0
 local brokenCount = 0
 local deformedCount = 0
 local wobbleAudit = nil
+local stopWobble = {
+  armed = false, active = false, cooldown = 0, t = 0, stoppedT = 0, sampleT = 0,
+  samples = {}, lastReport = nil,
+}
 
 local CLOSURES = {
   {
@@ -812,6 +816,129 @@ local function stepCrashRecorder(dt, spdKmh)
   end
 end
 
+local function dumpStopWobble(samples, reason)
+  if not samples or #samples < 2 then return end
+  local vArr, axArr, pitchArr, avRLArr, mTrqArr = {}, {}, {}, {}, {}
+  local minV, maxV, maxBrkOut, maxRegThr, maxMTrq, minMTrq = 999, -999, 0, 0, -999, 999
+  local revCount = 0
+  for i, s in ipairs(samples) do
+    vArr[i] = s.vKmh
+    axArr[i] = s.axG
+    pitchArr[i] = s.pitch
+    avRLArr[i] = s.avRL
+    mTrqArr[i] = s.mTrq
+    if s.vKmh < minV then minV = s.vKmh end
+    if s.vKmh > maxV then maxV = s.vKmh end
+    if s.brkOut > maxBrkOut then maxBrkOut = s.brkOut end
+    if s.regThr > maxRegThr then maxRegThr = s.regThr end
+    if s.mTrq > maxMTrq then maxMTrq = s.mTrq end
+    if s.mTrq < minMTrq then minMTrq = s.mTrq end
+    if i > 1 and ((samples[i-1].vKmh > 0.03 and s.vKmh < -0.03) or (samples[i-1].vKmh < -0.03 and s.vKmh > 0.03)) then
+      revCount = revCount + 1
+    end
+  end
+  local _, _, axZC = stats1d(axArr)
+  local pitchPtp, _, pitchZC = stats1d(pitchArr)
+  local _, _, avZC = stats1d(avRLArr)
+  log("I", "bmwi3_debug", string.format(
+    "STOP_WOBBLE_SUMMARY (%s, n=%d, dur=%.2fs) | vFwd=[%.2f..%.2f]km/h rev=%d | axZC=%d pitchPtp=%.2fdeg(zc=%d) avRL_ZC=%d | mTrq=[%.1f..%.1f]Nm maxRegThr=%.2f maxBrkOut=%.2f",
+    reason or "auto", #samples, samples[#samples].t, minV, maxV, revCount,
+    axZC, pitchPtp, pitchZC, avZC, minMTrq, maxMTrq, maxRegThr, maxBrkOut))
+  -- Print 100ms-spaced timeline (every 2nd 50ms sample) for compact copy-paste into chat
+  for i = 1, #samples, 2 do
+    local s = samples[i]
+    log("I", "bmwi3_debug", string.format(
+      "STOP_WOBBLE t=%4.2fs | v=%+5.2fkm/h ax=%+5.2fg pitch=%+5.2fdeg | thr=%.2f brkIn=%.2f brk=%.2f regT=%.2f | mTrq=%+6.1f maxR=%4.1f instR=%4.1f | av(RL=%+5.2f RR=%+5.2f FL=%+5.2f) | brkRL=%.0fNm",
+      s.t, s.vKmh, s.axG, s.pitch, s.thrOut, s.brkIn, s.brkOut, s.regThr,
+      s.mTrq, s.mMaxReg, s.mInstReg, s.avRL, s.avRR, s.avFL, s.brkTrqRL))
+  end
+end
+
+local function stepStopWobble(dt, spdKmh, fwdSpd, thrIn, brkIn, brkOut)
+  local sw = stopWobble
+  if sw.cooldown > 0 then sw.cooldown = sw.cooldown - dt end
+  local coastNoPedal = (thrIn < 0.03 and brkIn < 0.03 and not crashRec.active)
+  if not sw.active then
+    if coastNoPedal and spdKmh >= 4.0 and spdKmh <= 25.0 and sw.cooldown <= 0 then
+      sw.armed = true
+    elseif not coastNoPedal then
+      sw.armed = false
+    end
+    if sw.armed and coastNoPedal and spdKmh <= 8.0 and spdKmh >= 0.4 then
+      sw.active = true
+      sw.armed = false
+      sw.t = 0
+      sw.stoppedT = 0
+      sw.sampleT = 0.05
+      sw.samples = {}
+    end
+    return
+  end
+
+  sw.t = sw.t + dt
+  sw.sampleT = sw.sampleT + dt
+  if math.abs(fwdSpd * 3.6) < 0.25 then
+    sw.stoppedT = sw.stoppedT + dt
+  else
+    sw.stoppedT = 0
+  end
+
+  if sw.sampleT >= 0.05 then
+    sw.sampleT = 0
+    local fwd = obj:getDirectionVector()
+    local pitchDeg = math.deg(math.asin(math.max(-1, math.min(1, fwd.z))))
+    local axG = -((sensors.gy or 0) / 9.81)
+    local avRL, avRR, avFL, brkTrqRL = 0, 0, 0, 0
+    if wheels and wheels.wheels then
+      for _, w in pairs(wheels.wheels) do
+        if w.name == "RL" then
+          avRL = (w.angularVelocity or 0) * (w.wheelDir or 1)
+          brkTrqRL = w.brakeTorqueApplied or w.lastBrakeTorque or 0
+        elseif w.name == "RR" then
+          avRR = (w.angularVelocity or 0) * (w.wheelDir or 1)
+        elseif w.name == "FL" then
+          avFL = (w.angularVelocity or 0) * (w.wheelDir or 1)
+        end
+      end
+    end
+    local ev = electrics and electrics.values or {}
+    table.insert(sw.samples, {
+      t = sw.t,
+      vKmh = fwdSpd * 3.6,
+      axG = axG,
+      pitch = pitchDeg,
+      thrOut = ev.throttle or 0,
+      brkIn = brkIn,
+      brkOut = brkOut,
+      regThr = ev.regenThrottle or 0,
+      mTrq = motor and (motor.outputTorque1 or 0) or 0,
+      mMaxReg = motor and (motor.maxRegenTorque or 0) or 0,
+      mInstReg = motor and (motor.instantMaxRegenTorque or 0) or 0,
+      avRL = avRL,
+      avRR = avRR,
+      avFL = avFL,
+      brkTrqRL = brkTrqRL,
+    })
+  end
+
+  local doneReason = nil
+  if thrIn >= 0.05 or brkIn >= 0.05 then
+    doneReason = "pedal"
+  elseif sw.stoppedT >= 1.5 then
+    doneReason = "stopped"
+  elseif sw.t >= 6.0 then
+    doneReason = "timeout"
+  end
+  if doneReason then
+    sw.active = false
+    sw.cooldown = 3.0
+    sw.lastReport = sw.samples
+    if #sw.samples >= 6 then
+      dumpStopWobble(sw.samples, doneReason)
+    end
+  end
+end
+
 local function initData()
   nodeByName, spawnPos, beamByPair, refLen = {}, {}, {}, {}
   closureMeta, closureWatch = {}, {}
@@ -824,6 +951,10 @@ local function initData()
   }
   testRunner = nil
   wobbleAudit = nil
+  stopWobble = {
+    armed = false, active = false, cooldown = 0, t = 0, stoppedT = 0, sampleT = 0,
+    samples = {}, lastReport = nil,
+  }
   beamEventCount, brokenCount, deformedCount = 0, 0, 0
   spawnAuditDone, spawnTimer = false, 0
   summaryTimer, anomTimer = 0, 0
@@ -1001,6 +1132,7 @@ local function updateGFX(dt)
 
     local fwd = obj:getDirectionVector()
     local fwdSpd = vel:dot(fwd)
+    stepStopWobble(dt, spdKmh, fwdSpd, thrIn, brkIn, brk)
     local fwdDecelG = bench.prevFwdSpd and math.max(0, (bench.prevFwdSpd - fwdSpd) / (dt * 9.81)) or 0
     bench.prevFwdSpd = fwdSpd
     local opAlpha = math.min(1, dt / 0.25)
@@ -1490,6 +1622,7 @@ M.onBeamDeformed = onBeamDeformed
 M.check = function() pcall(logFullCheck, "CHECK") end
 M.crashReport = function() pcall(logCrashReport, "REPORT") end
 M.wobble = function(dur) pcall(startWobbleAudit, "WOBBLE", tonumber(dur) or 1.0) end
+M.stopWobble = function() pcall(dumpStopWobble, stopWobble.lastReport, "manual") end
 M.testClosures = function() pcall(startClosureTest, nil) end
 M.testClosure = function(id) pcall(startClosureTest, id) end
 M.summary = function() pcall(logSummary, "SUMMARY") end

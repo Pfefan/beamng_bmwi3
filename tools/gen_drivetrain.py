@@ -92,7 +92,7 @@ w('    },')
 w('    "soundConfigRear":{')
 w('        "sampleName":"ElectricMotor","mainGain":-12.5,"onLoadGain":1.0,"offLoadGain":0.40,"maxLoadMix":0.50,"minLoadMix":0.0,')
 w('    },')
-w('    "vehicleController":{"shiftLogicName":"electricMotor","motorNames":["rearMotor"],"topSpeedLimitReverse":15,"onePedalRegenCoef":0.92,"onePedalFrictionBrakeCoef":0.15,"brakeRegenCoef":1.0,"regenStrengthLevels":3,"defaultRegenStrength":3,"regenThrottleNeutralPoint":0.10},')
+w('    "vehicleController":{"shiftLogicName":"electricMotor","motorNames":["rearMotor"],"topSpeedLimitReverse":15,"onePedalRegenCoef":0.92,"onePedalFrictionBrakeCoef":0.10,"brakeRegenCoef":1.0,"regenStrengthLevels":3,"defaultRegenStrength":3,"regenThrottleNeutralPoint":0.10},')
 motor_nodes_beams()
 w('},')
 def emit_diff(part_name, ui_name, diff_type, extra_props=""):

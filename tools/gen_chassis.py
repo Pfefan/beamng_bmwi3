@@ -189,9 +189,9 @@ def main():
     for a, b in (('c0l', 'r2'), ('c0r', 'r2'), ('c0l', 'r1r'), ('c0r', 'r1l'), ('r1l', 'r2r'), ('r1r', 'r2l')):
         w(f'        ["{a}","{b}"],')
     # Breakable rear quarter glass diagonals
-    w('        {"beamSpring":350000,"beamDamp":30,"beamDeform":2600,"beamStrength":4500,"deformLimitExpansion":1.05},')
+    w('        {"beamSpring":260000,"beamDamp":30,"beamDeform":1400,"beamStrength":2600,"deformLimitExpansion":1.05},')
     for s, S in (('l', 'L'), ('r', 'R')):
-        w(f'        {{"deformGroup":"quarterglass_{S}_break","deformationTriggerRatio":0.012,"deformSound":"event:>Destruction>Vehicle>Glass>glassbreaksound5","deformVolume":0.6}},')
+        w(f'        {{"deformGroup":"quarterglass_{S}_break","deformationTriggerRatio":0.005,"deformSound":"event:>Destruction>Vehicle>Glass>glassbreaksound5","deformVolume":0.6}},')
         for a, b in ((f'b5{s}', f'dp1{s}'), (f'b7{s}', f'r5{s}')):
             w(f'        ["{a}","{b}"],')
     # Breakable front headlight & rear lower bumper lamp deform triggers (survive 15 km/h taps, break on 25+ km/h hits)
