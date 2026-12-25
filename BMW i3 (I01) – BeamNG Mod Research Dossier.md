@@ -126,7 +126,7 @@ High: i3 to 4775; i3s to 4500 and at 7000. The rest is Low (interpolation / cons
 | DC charge | 50 kW max (49 peak, ~46–47 average 10–80 % in ~36 min), sharp taper above 80 % |
 | AC charge | EU 11 kW three-phase; US 7.4 kW optional, 1.2 kW standard |
 | 0–80 % | DC ~45 min; 11 kW ~3.1 h; 3.7 kW ~9.4 h; 2.4 kW ~15 h |
-| 0–100 % at 11 kW | 192 min (ADAC); 4 h 15 (EV database) |
+| 0–100 % at 11 kW | ~4 h 15 (EV database; ADAC's 192 min is 0–80 %, matching ~3.1 h above) |
 | Range (120Ah) | EPA 153 mi; WLTP 285–310 km (i3), 270–285 (i3s), provisional; NEDC 359 / 330–345 |
 | Consumption | 13.1 / 14.0–14.6 kWh/100 km; real world ~146–168 Wh/km (Low) |
 | Thermal | Active cooling; battery heating only with seat heating (`0494`); heat pump optional (`04T9`, R1234yf `08R9`) |
@@ -188,7 +188,7 @@ Test both. i3s: +10–15 % (estimate).
 
 | Part `[8P21]` | Standard | Sports package (P330A) | Mass (kg) |
 | --- | --- | --- | --- |
-| Front damper L / R | 31316880097 / 098 | 31316887105 / 106 | Std L 2.59, R 2.71; sport not found |
+| Front damper L / R | 31316880097 / 098 | 31316887105 / 106 (**R confirmed on 8P21 car: `VR 6887106 02`, 25 Dec 2026**) | Std L 2.59, R 2.71; sport not found |
 | Rear damper | 33526880101 | 33526887655 (also i3s) | Std 1.78 |
 | Front bump stop | 31336857729 | 31336854708 | Std 0.07 (~75 long × 72 mm, PUR) |
 | Rear auxiliary damper | 33536852241 | no separate row | |
@@ -197,10 +197,10 @@ Gas twin-tube; front strut has top pin and bottom clamp. No stroke, force curves
 
 ### Anti-roll bars
 
-- Front: 31356799091, the only bar listed for `[8P21]` (also listed for 60/94/120Ah). This conflicts with BMW's "stiffer front bar" for sport suspension. A second bar exists for 8P42. Links 31306862857 / 858, 235 mm.
-- Rear: none in the `[8P21]` lists. BMW names only a front bar. Other variants' parts not checked.
-- Diameter **unverified**: listings 21 and 27 mm; catalog 27/16 (i3), 28/18 (i3s) [S33]; 25/19 and 28/20 traced to other models; forum-measured i3s front 27.75 mm, standard quoted ~22 mm [S66].
-- Sim: no rear bar. Test front at 22 and 27 mm (stiffness ∝ d⁴, a 2.3 × difference).
+- Front: 31356799091 (tubular/hollow steel), the only bar listed for `[8P21]` (also listed for 60/94/120Ah). This conflicts with BMW's "stiffer front bar" for sport suspension. A second bar exists for 8P42. Links 31306862857 / 858, 235 mm, strut-mounted.
+- Rear: **confirmed absent visually** on the 09/2021 `8P21` (`0330`) car (25 Dec 2026) and absent in `[8P21]` lists. BMW names only a front bar. Other variants' parts not checked.
+- Diameter: **measured `27.62 mm` OD (coated)** on the `8P21` (`0330`) car (25 Dec 2026; matches forum-measured i3s front 27.75 mm [S66] and catalog 27–28 mm [S33]; rules out 22 mm on `0330`). Standard non-sport bar diameter remains unverified (~22 mm quoted).
+- Sim: no rear bar. Use 27–27.6 mm tubular front bar on `0330` / i3s.
 
 ## 7. Brakes
 
@@ -374,7 +374,7 @@ Also run RealOEM (groups 31–36) for an i3s, 94Ah, 60Ah and REx, and ask a BMW 
 
 ## 15. Reference configuration: i3 120Ah, 8P21
 
-LHD, EUR, built 09/2021 (see date note). Build sheet: `0330` Sports Package, `026N` wheels, `04T9` heat pump [S62]. It therefore takes the P330A dampers, front bump stop and steering gear, and possibly Style 431. Do not assume the standard front springs. Check the fitted wheels and winter offset.
+LHD, EUR, built 09/2021 (see date note). Build sheet: `0330` Sports Package, `026N` wheels, `04T9` heat pump [S62]. Verified on car (25 Dec 2026): front right damper `31316887106` (`VR 6887106 02`, P330A), front tubular ARB `27.62 mm` OD (strut-mounted drop links), **no rear ARB**, flat underbody panel. Do not assume the standard front springs. Check the fitted wheels and winter offset.
 
 ## Sources
 

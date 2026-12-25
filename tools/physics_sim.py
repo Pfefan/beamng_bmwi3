@@ -76,7 +76,8 @@ class Network:
             length = math.dist(nodes[a][0], nodes[b][0])
             damp = number(o.get('beamDamp'), 580.0)
             rebound = number(o.get('beamDampRebound'), damp)
-            rest = length * number(o.get('beamPrecompression'), 1.0) + number(o.get('precompressionRange'), 0.0)
+            pr_raw = o.get('precompressionRange')
+            rest = (length + float(pr_raw)) if isinstance(pr_raw, (int, float)) else length * number(o.get('beamPrecompression'), 1.0)
             short = number(o.get('shortBoundRange'), number(o.get('beamShortBound'), 1.0) * rest)
             long_ = number(o.get('longBoundRange'), number(o.get('beamLongBound'), 1.0) * rest)
             rows.append((index[a], index[b], kind, length,
@@ -86,12 +87,14 @@ class Network:
                          rebound, number(o.get('beamDampFast'), damp), number(o.get('beamDampReboundFast'), rebound),
                          number(o.get('beamDampVelocitySplit'), math.inf),
                          rest - short, rest + long_,
-                         number(o.get('beamLimitSpring'), 0.0), number(o.get('beamLimitDamp'), 0.0)))
+                         number(o.get('beamLimitSpring'), 0.0), number(o.get('beamLimitDamp'), 0.0),
+                         number(o.get('beamLimitDampRebound'), number(o.get('beamLimitDamp'), 0.0))))
         cols = list(zip(*rows))
         self.a, self.b, self.kind = (np.array(c, int) for c in cols[:3])
         (self.length0, self.spring, self.damp, self.rest0, self.deform0, self.strength, self.expansion,
          self.damp_rebound, self.damp_fast, self.damp_rebound_fast, self.velocity_split,
-         self.bound_min, self.bound_max, self.limit_spring, self.limit_damp) = (np.array(c, float) for c in cols[3:])
+         self.bound_min, self.bound_max, self.limit_spring, self.limit_damp,
+         self.limit_damp_rebound) = (np.array(c, float) for c in cols[3:])
 
     def centre_of_mass(self, x):
         return (x * self.mass[:, None]).sum(0) / self.mass.sum()
@@ -156,13 +159,17 @@ def beam_forces(net, s):
     damp_force = np.sign(rate) * (slow * np.minimum(speed, net.velocity_split)
                                   + fast * np.maximum(speed - net.velocity_split, 0.0))
     force = spring_force + damp_force
-    force[(net.kind == SUPPORT) & (length > s.rest)] = 0.0
+    sup = net.kind == SUPPORT
+    force[sup & (length > s.rest)] = 0.0
+    force[sup] = np.minimum(force[sup], 0.0)
 
     bounded = net.kind == BOUNDED
     over = np.where(bounded, np.maximum(length - net.bound_max, 0.0), 0.0)
     under = np.where(bounded, np.maximum(net.bound_min - length, 0.0), 0.0)
     limited = (over > 0) | (under > 0)
-    force += net.limit_spring * (over - under) + np.where(limited, net.limit_damp * rate, 0.0)
+    lim_rebound = ((over > 0) & (rate < 0)) | ((under > 0) & (rate > 0))
+    lim_damp = np.where(lim_rebound, net.limit_damp_rebound, net.limit_damp)
+    force += net.limit_spring * (over - under) + np.where(limited, lim_damp * rate, 0.0)
 
     s.alive &= np.abs(force) <= net.strength
     force[~s.alive] = 0.0
@@ -280,7 +287,7 @@ def _slice_network(net, beam_mask):
     sub.collides, sub.friction, sub.groups, sub.wheels = net.collides, net.friction, net.groups, []
     for attr in ('a', 'b', 'kind', 'length0', 'spring', 'damp', 'rest0', 'deform0', 'strength', 'expansion',
                  'damp_rebound', 'damp_fast', 'damp_rebound_fast', 'velocity_split',
-                 'bound_min', 'bound_max', 'limit_spring', 'limit_damp'):
+                 'bound_min', 'bound_max', 'limit_spring', 'limit_damp', 'limit_damp_rebound'):
         setattr(sub, attr, getattr(net, attr)[beam_mask])
     return sub
 

@@ -63,8 +63,8 @@ for pn in chain:
             if L < 1e-4: bad(f'{pn}.{sec}: zero-length beam {a},{b}')
             if 'BOUNDED' in str(opts.get('beamType', '')) and numeric(opts.get('beamLimitSpring', 0)) and opts.get('beamLimitSpring', 0) > 0:
                 pre = opts.get('beamPrecompression', 1.0) if numeric(opts.get('beamPrecompression', 1.0)) else 1.0
-                pr = opts.get('precompressionRange', 0.0) if numeric(opts.get('precompressionRange', 0.0)) else 0.0
-                rest = L * pre + pr
+                pr_raw = opts.get('precompressionRange')
+                rest = (L + pr_raw) if numeric(pr_raw) else L * pre
                 sb = opts.get('shortBoundRange') if numeric(opts.get('shortBoundRange')) else (opts.get('beamShortBound', 1.0) if numeric(opts.get('beamShortBound', 1.0)) else 1.0) * rest
                 lb = opts.get('longBoundRange') if numeric(opts.get('longBoundRange')) else (opts.get('beamLongBound', 1.0) if numeric(opts.get('beamLongBound', 1.0)) else 1.0) * rest
                 if L < rest - sb - 0.02 or L > rest + lb + 0.02:
@@ -100,14 +100,16 @@ for pn in chain:
         zs = [q[2] for q in pts]; cz = (max(zs)+min(zs))/2; bt = 0
         for rr in p['triangles'][1:]:
             if not isinstance(rr, list): continue
+            missing = False
             for n in rr[:3]:
-                if n not in N: bad('tri ref ' + n)
+                if n not in N: bad('tri ref ' + n); missing = True
+            if missing: continue
             a, b, c = [N[n] for n in rr[:3]]
             u = [b[i]-a[i] for i in range(3)]; v = [c[i]-a[i] for i in range(3)]
             nn = (u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0])
             m = [(a[0]+b[0]+c[0])/3, (a[1]+b[1]+c[1])/3, (a[2]+b[2]+c[2])/3-cz]
             if sum(nn[i]*m[i] for i in range(3)) <= 0: bt += 1
-            if bt: bad(f'{bt} triangles face inward')
+        if bt: bad(f'{bt} triangles face inward')
 # ---- torsionbars (Session 12: swaybars / steering column rigidity)
 # Pattern: ["id1:","id2:","id3:","id4:"], {opts}, ["end1","axis1","axis2","end2", {vkTag}]
 # id1/id4 are the bar end nodes; id2/id3 define the twist axis (chassis-side nodes). All 4 must exist.

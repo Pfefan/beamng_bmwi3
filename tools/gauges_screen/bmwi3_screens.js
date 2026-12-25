@@ -192,7 +192,7 @@
     if (pt.rearMotor && pt.rearMotor.outputTorque1 !== undefined && pt.rearMotor.outputAV1 !== undefined) {
       kw = (pt.rearMotor.outputTorque1 * pt.rearMotor.outputAV1) / 1000;
     } else if (cm.electricMotorData && cm.electricMotorData.currentPower !== undefined) {
-      kw = cm.electricMotorData.currentPower;
+      kw = cm.electricMotorData.currentPower / 1.35962;
     }
     smoothKw += (kw - smoothKw) * 0.35;
     updateArc(smoothKw);

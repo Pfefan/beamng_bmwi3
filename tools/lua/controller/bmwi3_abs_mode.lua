@@ -151,21 +151,29 @@ local function updateFixedStep(dt)
     end
     smoothAutoBrk = 0.0
   elseif ev and thrIn < 0.02 and brkIn < 0.02 then
-    -- Smooth BMW i3 low-speed one-pedal brake-blending + slew-rate limiter on BeamNG's 0.00->0.30 auto-hold step.
-    -- Eliminates the 5-second creep below 4 km/h and the -0.24g step jolt when auto-hold engages at 0.55 km/h.
     local curBrk = ev.brake or 0
-    local blend = 0.0
-    if spdKmh > 0.05 and spdKmh < 4.0 then
-      blend = 0.08 * math.max(0.0, math.min(1.0, (4.0 - spdKmh) / 3.5))
-    end
-    local targetBrk = math.max(curBrk, blend)
-    local maxStep = 0.40 * dt
-    if targetBrk > smoothAutoBrk + maxStep then
-      smoothAutoBrk = smoothAutoBrk + maxStep
+    local inGear = (ev.gearIndex or 0) ~= 0
+    local ignOn = (ev.ignitionLevel or 2) >= 2
+    local regOn = (ev.regenStrength or 3) > 0
+    if curBrk > 0.35 or not (inGear and ignOn and regOn) then
+      -- Never slew-limit emergency braking (e.g. postCrashBrake) or apply one-pedal blend in Neutral / ignition off / regen 0
+      smoothAutoBrk = curBrk
     else
-      smoothAutoBrk = targetBrk
+      -- Smooth BMW i3 low-speed one-pedal brake-blending + slew-rate limiter on BeamNG's 0.00->0.30 auto-hold step.
+      -- Eliminates the 5-second creep below 4 km/h and the -0.24g step jolt when auto-hold engages at 0.55 km/h.
+      local blend = 0.0
+      if spdKmh > 0.05 and spdKmh < 4.0 then
+        blend = 0.08 * math.max(0.0, math.min(1.0, (4.0 - spdKmh) / 3.5))
+      end
+      local targetBrk = math.max(curBrk, blend)
+      local maxStep = 0.40 * dt
+      if targetBrk > smoothAutoBrk + maxStep then
+        smoothAutoBrk = smoothAutoBrk + maxStep
+      else
+        smoothAutoBrk = targetBrk
+      end
+      ev.brake = smoothAutoBrk
     end
-    ev.brake = smoothAutoBrk
   else
     smoothAutoBrk = (ev and ev.brake) or 0.0
   end
@@ -206,11 +214,12 @@ local function setParameters(parameters)
     applyRegen(parameters.regenEnabled == true)
   end
   if parameters.ecoLevel ~= nil or parameters.softCapKmh ~= nil then
-    applyEco(parameters.ecoLevel or 0, parameters.softCapKmh or 0)
+    applyEco(parameters.ecoLevel or 0, parameters.softCapKmh)
   end
 end
 
 local function reset()
+  smoothAutoBrk = 0.0
   applyABS(true)
   applyRegen(true)
   applyEco(0, 0, false)

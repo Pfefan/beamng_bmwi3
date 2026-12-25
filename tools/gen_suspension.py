@@ -70,7 +70,7 @@ def alignment_precomp(d):
     F = d['F']
     camb = math.radians(STATIC_CAMBER_F if F else STATIC_CAMBER_R)
     toe = math.radians(STATIC_TOE_IN_F if F else STATIC_TOE_IN_R)
-    R = Rot.from_rotvec(V(0.0, 0.0, toe)) * Rot.from_rotvec(V(0.0, camb, 0.0))
+    R = Rot.from_rotvec(V(0.0, 0.0, -toe)) * Rot.from_rotvec(V(0.0, camb, 0.0))
     piv = d['kb']
     rot = lambda k: R.apply(d[k] - piv) + piv
     ku, ks, kc = rot('ku'), rot('ks'), rot('kc')
@@ -304,7 +304,7 @@ def emit_suspension(w, d, axle, PN, WN, nodes, beams, names, sport=False):
     F = d['F']; p = 'f' if F else 'r'
     tag_name = ' Sport Suspension (0330, -10 mm)' if sport else ' Suspension'
     def_wheel = WN + '_20_sport' if sport else WN
-    def_arb = f'bmwi3_swaybar_{axle}_sport' if (sport and F) else f'bmwi3_swaybar_{axle}'
+    def_arb = (f'bmwi3_swaybar_{axle}_sport' if sport else f'bmwi3_swaybar_{axle}') if F else ''
     w(f'"{PN}": {{')
     w(f'    "information":{{"authors":"bmwi3 project","name":"BMW i3 {"Front" if F else "Rear"}{tag_name}","value":{1400 if sport else 1000}}},')
     w(f'    "slotType":"bmwi3_suspension_{axle}",')
@@ -380,10 +380,9 @@ def emit_suspension(w, d, axle, PN, WN, nodes, beams, names, sport=False):
     c = d['c_spring'] * (1.15 if sport else 1.0)
     # 0330 Sports Package lowers ride height by 10 mm at the wheel -> reduces static spring preload by 0.010 * MR
     pre_sp = ((d['sprung'] * G / d['MR']) / k_sp - 0.010 * d['MR']) if sport else d['preload_range']
-    w(f'        {{"beamSpring":{int(round(k_sp))},"beamDamp":0,"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX","precompressionRange":{pre_sp:.4f},"beamPrecompressionTime":0}},')
+    w(f'        {{"beamSpring":{int(round(k_sp))},"beamDamp":0,"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX"}},')
     for s_ in ('l', 'r'):
-        w(f'        ["{p}sb{s_}","{p}st{s_}"],')
-    w('        {"precompressionRange":0,"beamPrecompressionTime":0},')
+        w(f'        ["{p}sb{s_}","{p}st{s_}",{{"precompressionRange":{pre_sp:.4f},"beamPrecompressionTime":0}}],')
     w('        {"beamPrecompression":1,"beamType":"|BOUNDED","beamLongBound":1.0,"beamShortBound":1.0},')
     w(f'        {{"beamSpring":0,"beamDamp":{int(round(c))},"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX"}},')
     w('        {"beamLimitSpring":0,"beamLimitDamp":0},')
@@ -583,7 +582,7 @@ if __name__ == '__main__':
     for ax in 'FR':
         d = build_axle(ax)
         r = write_axle(d, ax)
-        sb_mass = 2 * SWAYBAR_NODE_KG
+        sb_mass = (2 * SWAYBAR_NODE_KG) if ax == 'F' else 0.0
         tot_m += r['mass'] + sb_mass
         tot_mom += r['moment'] + sb_mass * (Y_F if ax == 'F' else Y_R)
         tot_z += r['zmoment'] + sb_mass * 0.25
